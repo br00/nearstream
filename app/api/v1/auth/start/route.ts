@@ -6,6 +6,8 @@
 //
 // An optional `invite` lets an email that isn't on the allowlist yet ask
 // for a code: the code remembers the invite, and the exchange uses it up.
+// Someone already allowed keeps the invite on their code too, so using it
+// still makes them friends with the inviter.
 
 import { after } from "next/server";
 import { isEmailAllowed, normalizeEmail } from "@/lib/auth";
@@ -45,11 +47,10 @@ export const POST = v1(async (request: Request) => {
   after(async () => {
     try {
       const allowed = await isEmailAllowed(email);
-      const open = !allowed && typeof invite === "string" ? await findOpenInvite(invite) : null;
+      const open = typeof invite === "string" ? await findOpenInvite(invite) : null;
       if (!allowed && !open) return;
       const code = await createAuthCode(email, challenge, device, open?.hash);
-      const server = new URL(instanceUrl()).host;
-      const link = `nearstream://auth?server=${encodeURIComponent(server)}&code=${code}`;
+      const link = `${instanceUrl()}/auth/app?code=${code}`;
       await sendAppSignIn(email, { link, code });
     } catch (err) {
       console.error("[api/v1] auth/start send failed:", err instanceof Error ? err.message : err);

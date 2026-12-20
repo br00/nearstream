@@ -101,8 +101,8 @@ export async function appSignIn(who, child, { device = "Lab phone" } = {}) {
   const start = { status: res.status, text: await res.text() };
   const mail = await emailFor(child, who.email, since);
   const code = mail?.match(/type this code into the app: ([A-Z2-9]{4}) ([A-Z2-9]{4})/);
-  const link = mail?.match(/nearstream:\/\/auth\?server=[^&\s]+&code=([A-Z2-9]{8})/);
-  return { start, mail, code: code ? code[1] + code[2] : null, linkCode: link?.[1] ?? null, verifier };
+  const link = mail?.match(/(https?:\/\/[^\s"]+\/auth\/app\?code=([A-Z2-9]{8}))/);
+  return { start, mail, code: code ? code[1] + code[2] : null, link: link?.[1] ?? null, linkCode: link?.[2] ?? null, verifier };
 }
 
 export async function requestAppToken(who, child, { device } = {}) {

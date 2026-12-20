@@ -4,7 +4,7 @@
 import { isEmailAllowed } from "@/lib/auth";
 import { createDeviceToken, redeemAuthCode } from "@/lib/app-auth";
 import { findOrCreateUser } from "@/lib/sign-in";
-import { claimInvite } from "@/lib/invites";
+import { befriendInviter, claimInvite } from "@/lib/invites";
 import { allowlistStore } from "@/lib/allowlist-store";
 import { meView } from "@/lib/api-v1-views";
 import { apiError, clientIp, invalid, ok, RateLimit, readJsonObject, v1 } from "@/lib/api-v1";
@@ -34,12 +34,17 @@ export const POST = v1(async (request: Request) => {
   // The allowlist can change in the 15 minutes a code lives. A code that
   // came with an invite lets a new email in, once: the invite is used up
   // here, not when the email was sent, so a mistyped address costs nothing.
+  // Someone already here who comes in through an invite signs in as usual;
+  // the invite still makes them and the inviter friends.
   if (!(await isEmailAllowed(result.email))) {
     if (!result.inviteHash || !(await claimInvite(result.inviteHash, result.email))) return failed();
     await allowlistStore.add({ email: result.email, approvedAt: new Date().toISOString() });
+  } else if (result.inviteHash) {
+    await claimInvite(result.inviteHash, result.email, { alreadyMember: true });
   }
 
   const user = await findOrCreateUser(result.email);
+  await befriendInviter(user);
   const { token } = await createDeviceToken(user.id, result.device);
   return ok({ token, user: meView(user) });
 });
