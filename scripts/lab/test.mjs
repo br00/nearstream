@@ -262,6 +262,12 @@ async function startWithInvite(instance, child, email, invite) {
 
 async function inviteChecks({ alice, childA }) {
   console.log("\nApp API v1 — invites and onboarding");
+  const instanceDoc = await fetch(`${A.url}/.well-known/nearstream`).then((r) => r.json());
+  check(
+    "The instance's own .well-known names its API, for someone with no address yet",
+    instanceDoc.api === `${A.url}/api/v1` && instanceDoc.address === new URL(A.url).host && !instanceDoc.doorbell,
+    JSON.stringify(instanceDoc),
+  );
   const made = await v1(alice, "/invites", { method: "POST" });
   const invite = made.json;
   check(

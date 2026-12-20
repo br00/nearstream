@@ -64,6 +64,13 @@ The discovery document gains one optional field (additive to PROTOCOL.md §3):
 No `api` field → "this server doesn't support the app yet". The app says so
 and stops.
 
+Someone joining has no address yet. The instance's own host answers too,
+`GET https://nearstream.app/.well-known/nearstream` →
+`{ protocol, address: "nearstream.app", name: "Nearstream", api }`. It has no
+feed, doorbell or keys, so to the protocol it is not a person and nobody can
+share with it. The app uses it for the join door (nearstream.app by default,
+or the server an invite link names).
+
 ## 2. Sign in
 
 Same magic link as the web, but it lands in the app and becomes a
