@@ -143,6 +143,7 @@ export function isValidHandle(value: string): boolean {
     "about",
     "manifesto",
     "request-access",
+    "invite",
     "rss",
     "rss.xml",
     "favicon.ico",

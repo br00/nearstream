@@ -64,6 +64,13 @@ The discovery document gains one optional field (additive to PROTOCOL.md §3):
 No `api` field → "this server doesn't support the app yet". The app says so
 and stops.
 
+Someone joining has no address yet. The instance's own host answers too,
+`GET https://nearstream.app/.well-known/nearstream` →
+`{ protocol, address: "nearstream.app", name: "Nearstream", api }`. It has no
+feed, doorbell or keys, so to the protocol it is not a person and nobody can
+share with it. The app uses it for the join door (nearstream.app by default,
+or the server an invite link names).
+
 ## 2. Sign in
 
 Same magic link as the web, but it lands in the app and becomes a
@@ -127,11 +134,40 @@ GET    /devices        → { "devices": [ { "id", "device", "createdAt", "lastUs
 DELETE /devices/{id}   → 204    // sign a device out; on "current" = sign out here
 ```
 
-`/me` and `/devices` work before onboarding; everything else needs a handle
+`/me`, `/devices`, `/handles` and `/me/onboarding` work before onboarding; everything else needs a handle
 (§7, `onboarding_required`).
 
 *Not built yet:* the web settings page listing devices (so a lost phone can
 be cut off from a laptop). It's the next small slice.
+
+## 2a. Invites
+
+An instance is invitation-only. The allowlist (env seed plus approved access
+requests) says who can sign in; an invite lets one new email in.
+
+```
+POST /invites            → 201 { code, url, createdAt, expiresAt, status: "open", joined: null }
+GET  /invites            → { "invites": [ …same shape, newest first… ] }
+GET  /invites/{code}     → 200 { "invitedBy": { "name", "address" }, "expiresAt" }   (no token)
+                         → 404 not_found for unknown, used and expired codes alike
+```
+
+- Any member can invite. 20 a day per person (`429 slow_down` past that).
+- A code has the sign-in codes' shape (8 characters, no 0/O/1/I), is typed
+  loosely, works **once**, and lasts **14 days**. `url` is
+  `{instance}/invite/{code}`: a web page naming the inviter, showing the
+  code, with an "Open in the app" link `nearstream://invite?server=…&code=…`.
+- `status` is `open`, `joined` (then `joined` is `{ name, address }` of who
+  came in) or `expired`.
+- `GET /invites/{code}` is rate-limited to 30 per IP per 15 minutes.
+
+**Joining.** `POST /auth/start` takes an optional `invite`. An email that
+isn't on the allowlist gets a code only with an open invite; the answer is
+still always 202. The invite is used up at `POST /auth/token`, not before,
+so asking for a code twice or mistyping an email costs nothing. That email
+is then on the allowlist, and the account starts without a handle (§3
+Onboarding). Two people racing for one invite: one gets in, the other gets
+the usual `400 invalid` on `code`.
 
 ## 3. Me
 
@@ -147,8 +183,23 @@ GET /me
 ```
 
 `handle`, `address` and `siteUrl` are `null` until onboarding is done (`name`
-too, usually) — in v1 the app sends the person to the web for that (one less
-screen to build).
+too, usually).
+
+### Onboarding
+
+```
+GET  /handles/{handle}   → 200 { "handle": "maria", "available": true }
+                         → 400 invalid, field "handle" (bad shape or a reserved word)
+POST /me/onboarding      { "handle": "maria", "name": "Maria", "mark": 3 }
+                         → 200 { …me… }
+```
+
+Both work before onboarding. The handle is lowercased; 2–32 letters, digits
+and hyphens, not a reserved word. `name` is required (≤ 80), `mark` is one of
+the profile marks (0–9; anything else falls back to 0). A taken handle is
+`409 conflict` on `handle`. The handle never changes: sending the same one
+again answers 200, a different one is `409`. Someone who joined through an
+invite (§2a) shares both ways with their inviter as soon as this succeeds.
 
 ## 3a. Your Site
 
