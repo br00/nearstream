@@ -172,11 +172,14 @@ async function appApiChecks({ alice, bob, carol, childA, childB }) {
   const badShare = await v1(alice, "/sharing", { method: "POST", body: { address: "" } });
   check("A missing address is 400 on that field", badShare.status === 400 && badShare.json?.error?.field === "address", badShare.text);
 
+  // Two shares mean two rings, and each ring replaces Bob's pending share
+  // with a fresh id. Wait until the id stops changing before accepting it.
   let pendingId;
   await eventually(async () => {
-    const f = await v1(bob, "/friends");
-    pendingId = f.json?.pending?.find((p) => p.address === alice.address)?.id;
-    return !!pendingId;
+    const seen = (await v1(bob, "/friends")).json?.pending?.find((p) => p.address === alice.address)?.id;
+    await new Promise((r) => setTimeout(r, 1_500));
+    pendingId = (await v1(bob, "/friends")).json?.pending?.find((p) => p.address === alice.address)?.id;
+    return !!pendingId && pendingId === seen;
   });
   check("Bob's /friends lists Alice as pending", !!pendingId);
   const accept = await v1(bob, `/pending/${pendingId}/accept`, { method: "POST" });
@@ -242,6 +245,102 @@ async function appApiChecks({ alice, bob, carol, childA, childB }) {
 
   const leaks = v1Bodies.filter((b) => /\/feed\/k_|k_[A-Za-z0-9_-]{32}/.test(b.text));
   check(`No key URL or key token in any of ${v1Bodies.length} v1 responses`, leaks.length === 0, leaks.map((l) => l.path).join(", "));
+}
+
+// A new person joins Alice's instance through her invite (API.md §2a).
+async function startWithInvite(instance, child, email, invite) {
+  const { verifier, challengeOf } = pkce();
+  const since = child.logText().length;
+  const start = await v1({ instance }, "/auth/start", {
+    method: "POST",
+    body: { email, challenge: await challengeOf(verifier), device: "Lab phone", ...(invite ? { invite } : {}) },
+  });
+  const mail = await emailFor(child, email, since);
+  const m = mail?.match(/type this code into the app: ([A-Z2-9]{4}) ([A-Z2-9]{4})/);
+  return { start, code: m ? m[1] + m[2] : null, verifier };
+}
+
+async function inviteChecks({ alice, childA }) {
+  console.log("\nApp API v1 — invites and onboarding");
+  const made = await v1(alice, "/invites", { method: "POST" });
+  const invite = made.json;
+  check(
+    "Alice makes an invite: a code and a link",
+    made.status === 201 && /^[A-Z2-9]{8}$/.test(invite?.code ?? "") && invite?.url === `${A.url}/invite/${invite?.code}` && invite?.status === "open",
+    made.text,
+  );
+
+  const typed = `${invite.code.slice(0, 4).toLowerCase()}-${invite.code.slice(4)}`;
+  const peek = await v1({ instance: A }, `/invites/${typed}`, { token: null });
+  check("Anyone with the code, typed loosely, sees who invited them", peek.status === 200 && peek.json?.invitedBy?.name === "Alice" && peek.json?.invitedBy?.address === alice.address, peek.text);
+  const bogus = await v1({ instance: A }, "/invites/AAAAAAAA", { token: null });
+  check("An unknown code is 404", bogus.status === 404 && bogus.json?.error?.code === "not_found", bogus.text);
+
+  const page = await fetch(`${A.url}/invite/${invite.code}`).then((r) => r.text());
+  const spaced = `${invite.code.slice(0, 4)} ${invite.code.slice(4)}`;
+  check("The invite link opens a page naming Alice, with the code", /Alice(<!-- -->)? invited you to Nearstream/.test(page) && page.includes(spaced));
+
+  const email = `dana-${run}@lab.test`;
+  const without = await startWithInvite(A, childA, email, null);
+  check("Without an invite, a new email gets no code", without.start.status === 202 && without.code === null);
+
+  const first = await startWithInvite(A, childA, email, invite.code);
+  check("With the invite, the new email gets a code", first.start.status === 202 && !!first.code);
+  const second = await startWithInvite(A, childA, email, invite.code);
+  check("…asking twice is fine: the invite isn't used until a code is", !!second.code);
+
+  const tok = await v1({ instance: A }, "/auth/token", { method: "POST", body: { code: second.code, verifier: second.verifier } });
+  const dana = { instance: A, token: tok.json?.token };
+  check("The code signs Dana in, with no handle yet", tok.status === 200 && !!dana.token && tok.json?.user?.handle === null, tok.text);
+
+  const late = await v1({ instance: A }, "/auth/token", { method: "POST", body: { code: first.code, verifier: first.verifier } });
+  check("…and Dana's first code still works for Dana", late.status === 200, late.text);
+  const usedPeek = await v1({ instance: A }, `/invites/${invite.code}`, { token: null });
+  check("A used invite is 404", usedPeek.status === 404);
+  const eve = await startWithInvite(A, childA, `eve-${run}@lab.test`, invite.code);
+  check("Someone else with the same code gets nothing", eve.code === null);
+
+  const blocked = await v1(dana, "/reader");
+  check("Before choosing a handle, the Reader asks for one", blocked.status === 403 && blocked.json?.error?.code === "onboarding_required", blocked.text);
+
+  const handle = `dana-${run}`;
+  const taken = await v1(dana, "/handles/alice");
+  check("/handles says alice is taken", taken.status === 200 && taken.json?.available === false, taken.text);
+  const free = await v1(dana, `/handles/${handle.toUpperCase()}`);
+  check("…and Dana's is free, whatever the case", free.status === 200 && free.json?.available === true && free.json?.handle === handle, free.text);
+  const reserved = await v1(dana, "/handles/invite");
+  check("A reserved word is invalid", reserved.status === 400 && reserved.json?.error?.field === "handle", reserved.text);
+
+  const clash = await v1(dana, "/me/onboarding", { method: "POST", body: { handle: "alice", name: "Dana", mark: 3 } });
+  check("Onboarding with a taken handle is 409", clash.status === 409 && clash.json?.error?.field === "handle", clash.text);
+  const noName = await v1(dana, "/me/onboarding", { method: "POST", body: { handle, name: "  ", mark: 3 } });
+  check("…without a name is 400", noName.status === 400 && noName.json?.error?.field === "name", noName.text);
+  const done = await v1(dana, "/me/onboarding", { method: "POST", body: { handle, name: "Dana", mark: 3 } });
+  check("Dana chooses her handle, name and mark", done.status === 200 && done.json?.handle === handle && done.json?.name === "Dana", done.text);
+  const repeat = await v1(dana, "/me/onboarding", { method: "POST", body: { handle, name: "Dana", mark: 3 } });
+  check("…sending it again is the same answer", repeat.status === 200 && repeat.json?.handle === handle, repeat.text);
+  const change = await v1(dana, "/me/onboarding", { method: "POST", body: { handle: `${handle}-x`, name: "Dana", mark: 3 } });
+  check("…but the handle can't change", change.status === 409, change.text);
+
+  const danaAddress = `${new URL(A.url).host}/${handle}`;
+  const danaFriends = await v1(dana, "/friends");
+  check(
+    "Dana starts out reading Alice and sharing with her",
+    danaFriends.json?.friends?.some((f) => f.address === alice.address) && danaFriends.json?.sharing?.some((s) => s.address === alice.address),
+    danaFriends.text,
+  );
+  const aliceFriends = await v1(alice, "/friends");
+  check(
+    "…and Alice reads Dana and shares with her, with nothing to accept",
+    aliceFriends.json?.friends?.some((f) => f.address === danaAddress) &&
+      aliceFriends.json?.sharing?.some((s) => s.address === danaAddress) &&
+      !aliceFriends.json?.pending?.some((p) => p.address === danaAddress),
+    aliceFriends.text,
+  );
+
+  const list = await v1(alice, "/invites");
+  const row = list.json?.invites?.find((i) => i.code === invite.code);
+  check("Alice's invites show Dana joined", row?.status === "joined" && row?.joined?.name === "Dana" && row?.joined?.address === danaAddress, list.text);
 }
 
 // ─── the story ────────────────────────────────────────────────────────
@@ -381,6 +480,7 @@ try {
   check("Carol still reads Alice — one key, one friend", (await readerHtml(carol)).includes(friendsText));
 
   await appApiChecks({ alice, bob, carol, childA: children[0], childB: children[1] });
+  await inviteChecks({ alice, childA: children[0] });
 
   const failed = results.filter((r) => !r.ok).length;
   console.log(`\n${results.length - failed}/${results.length} passed`);

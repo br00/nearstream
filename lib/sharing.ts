@@ -67,6 +67,46 @@ export async function shareWith(owner: User, rawAddress: string): Promise<ShareR
   return { ok: true, key, rung };
 }
 
+/** Two people on this instance start sharing both ways at once, with no
+ *  pending step. Used when someone joins through an invite, which both of
+ *  them already agreed to. Each side gets the same key and Reader row a
+ *  share plus an accept would have made; nothing is rung, since there is
+ *  nobody to ask. */
+export async function befriend(a: User, b: User): Promise<void> {
+  await shareAccepted(a, b);
+  await shareAccepted(b, a);
+}
+
+async function shareAccepted(owner: User, friend: User): Promise<void> {
+  const friendAddress = addressOf(friend);
+  let key = (await shareStore.liveKeys(owner.id)).find((k) => k.friendAddress === friendAddress);
+  if (!key) {
+    const doc = await discover(friendAddress);
+    if (!doc) {
+      console.warn(`[befriend] no discovery document at ${friendAddress}`);
+      return;
+    }
+    key = {
+      token: newToken(),
+      ownerId: owner.id,
+      friendAddress,
+      friendName: doc.name,
+      doorbell: doc.doorbell,
+      createdAt: new Date().toISOString(),
+    };
+    await shareStore.addKey(key);
+  }
+  const keyUrl = keyUrlFor(owner, key.token);
+  if ((await sourceStore.list(friend.id)).some((s) => s.feedUrl === keyUrl)) return;
+  const pending = await shareStore.addPending({
+    userId: friend.id,
+    fromAddress: addressOf(owner),
+    fromName: owner.displayName || owner.handle,
+    keyUrl,
+  });
+  await acceptShare(friend, pending.id);
+}
+
 /** §8 step 9. The key answers 410 from now on; the `new` ring makes the
  *  friend notice in seconds rather than at their next poll. */
 export async function revoke(owner: User, token: string): Promise<ShareKey | null> {

@@ -44,12 +44,15 @@ export type AuthCodeRow = {
   device: string;
   expiresAt: string;
   wrongTries: number;
+  /** The invite this sign-in came with, as its hash. Used at the code
+   *  exchange to let a new email in; absent for a plain sign-in. */
+  inviteHash?: string;
 };
 
 const codes = jsonCollection<AuthCodeRow>("app-auth-codes");
 const codePath = (code: string) => `auth-codes/${sha256b64url(code)}`;
 
-function newCode(): string {
+export function newCode(): string {
   // 256 is a multiple of 32, so a plain modulo over one byte is unbiased.
   const bytes = randomBytes(CODE_LENGTH);
   let out = "";
@@ -62,7 +65,7 @@ export function normalizeCode(input: string): string {
   return input.toUpperCase().replace(/[\s-]/g, "");
 }
 
-function isCodeShaped(code: string): boolean {
+export function isCodeShaped(code: string): boolean {
   return code.length === CODE_LENGTH && [...code].every((c) => CODE_ALPHABET.includes(c));
 }
 
@@ -75,6 +78,7 @@ export async function createAuthCode(
   email: string,
   challenge: string,
   device: string,
+  inviteHash?: string,
 ): Promise<string> {
   const code = newCode();
   await codes.put(codePath(code), {
@@ -83,6 +87,7 @@ export async function createAuthCode(
     device,
     expiresAt: new Date(Date.now() + CODE_TTL_MS).toISOString(),
     wrongTries: 0,
+    ...(inviteHash ? { inviteHash } : {}),
   });
   return code;
 }
@@ -91,7 +96,9 @@ export async function createAuthCode(
 // turn the same code into a token. Per process, like the rate limits.
 const redeeming = new Set<string>();
 
-export type RedeemResult = { ok: true; email: string; device: string } | { ok: false };
+export type RedeemResult =
+  | { ok: true; email: string; device: string; inviteHash?: string }
+  | { ok: false };
 
 /** Single use: the row is deleted on success, on expiry, and on the fifth
  *  wrong verifier. Every failure looks the same to the caller. */
@@ -115,7 +122,7 @@ export async function redeemAuthCode(rawCode: string, verifier: string): Promise
       return { ok: false };
     }
     await codes.delete(path);
-    return { ok: true, email: row.email, device: row.device };
+    return { ok: true, email: row.email, device: row.device, inviteHash: row.inviteHash };
   } finally {
     redeeming.delete(path);
   }

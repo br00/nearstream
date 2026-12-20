@@ -5,7 +5,7 @@
 // to derive an opaque HMAC id.
 
 import { createHmac } from "node:crypto";
-import { addressOf, normalizeAddress, siteUrlFor } from "@/lib/protocol";
+import { addressOf, instanceUrl, normalizeAddress, siteUrlFor } from "@/lib/protocol";
 import { toId } from "@/lib/api-v1";
 import { feedImagesOf, type FeedEntry } from "@/schemas/feed-entry";
 import type { Source } from "@/schemas/source";
@@ -16,6 +16,7 @@ import { namesakeOf } from "@/lib/sharing";
 import { visibilityOf } from "@/schemas/visibility";
 import type { Letter } from "@/schemas/letter";
 import { normalizeProfileMark } from "@/lib/profile-mark-variants";
+import type { InviteRow } from "@/lib/invites";
 
 // ─── me ──────────────────────────────────────────────────────────────
 
@@ -218,5 +219,35 @@ export function readerItemView(entry: FeedEntry, source: Source) {
           },
         }
       : {}),
+  };
+}
+
+// ─── invites ─────────────────────────────────────────────────────────
+
+export type InviteView = {
+  code: string;
+  url: string;
+  createdAt: string;
+  expiresAt: string;
+  status: "open" | "joined" | "expired";
+  joined: { name: string; address: string | null } | null;
+};
+
+/** `joinedUser` is whoever the invite let in, once they exist. */
+export function inviteView(row: InviteRow, joinedUser: User | null): InviteView {
+  const status = row.usedBy ? "joined" : Date.parse(row.expiresAt) > Date.now() ? "open" : "expired";
+  return {
+    code: row.code,
+    url: `${instanceUrl()}/invite/${row.code}`,
+    createdAt: row.createdAt,
+    expiresAt: row.expiresAt,
+    status,
+    joined:
+      status === "joined" && joinedUser
+        ? {
+            name: joinedUser.displayName || joinedUser.handle || "",
+            address: joinedUser.handle ? addressOf(joinedUser) : null,
+          }
+        : null,
   };
 }

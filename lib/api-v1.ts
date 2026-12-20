@@ -106,7 +106,7 @@ export async function requireUser(
   const user = await userStore.getById(device.userId);
   if (!user) return apiError(401, "unauthorized", "Token is not valid.");
   if (needsHandle && !user.handle) {
-    return apiError(403, "onboarding_required", "Finish setting up your site on the web first.");
+    return apiError(403, "onboarding_required", "Choose your handle first.");
   }
   return { user, device };
 }
