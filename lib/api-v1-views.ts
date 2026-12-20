@@ -230,7 +230,7 @@ export type InviteView = {
   createdAt: string;
   expiresAt: string;
   status: "open" | "joined" | "expired";
-  joined: { name: string; address: string | null } | null;
+  joined: { name: string; address: string | null; alreadyMember: boolean } | null;
 };
 
 /** `joinedUser` is whoever the invite let in, once they exist. */
@@ -247,6 +247,7 @@ export function inviteView(row: InviteRow, joinedUser: User | null): InviteView 
         ? {
             name: joinedUser.displayName || joinedUser.handle || "",
             address: joinedUser.handle ? addressOf(joinedUser) : null,
+            alreadyMember: row.alreadyMember === true,
           }
         : null,
   };

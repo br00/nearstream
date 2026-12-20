@@ -97,9 +97,11 @@ Same magic link as the web, but it lands in the app and becomes a
    `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (no 0/O/1/I). The email shows the code
    as `ABCD 2345`.
 3. The person either:
-   - taps the link — `nearstream://auth?server=nearstream.app&code=ABCD2345`
-     opens the app (`server` is the instance host, with a port when there is
-     one, e.g. `localhost:3001` in the lab), or
+   - taps the link — `{instance}/auth/app?code=ABCD2345`, a web page,
+     because mail apps drop links that aren't http(s). Its button is
+     `nearstream://auth?server=nearstream.app&code=ABCD2345`, which opens the
+     app (`server` is the instance host, with a port when there is one, e.g.
+     `localhost:3001` in the lab). Opening the page redeems nothing, or
    - types the code into the app (for when the email is open on a laptop).
      The server ignores case, spaces and dashes.
 4. ```
@@ -157,8 +159,8 @@ GET  /invites/{code}     → 200 { "invitedBy": { "name", "address" }, "expiresA
   loosely, works **once**, and lasts **14 days**. `url` is
   `{instance}/invite/{code}`: a web page naming the inviter, showing the
   code, with an "Open in the app" link `nearstream://invite?server=…&code=…`.
-- `status` is `open`, `joined` (then `joined` is `{ name, address }` of who
-  came in) or `expired`.
+- `status` is `open`, `joined` (then `joined` is `{ name, address,
+  alreadyMember }` of who came in) or `expired`.
 - `GET /invites/{code}` is rate-limited to 30 per IP per 15 minutes.
 
 **Joining.** `POST /auth/start` takes an optional `invite`. An email that
@@ -168,6 +170,11 @@ so asking for a code twice or mistyping an email costs nothing. That email
 is then on the allowlist, and the account starts without a handle (§3
 Onboarding). Two people racing for one invite: one gets in, the other gets
 the usual `400 invalid` on `code`.
+
+Someone already on the instance can use an invite too. They sign in as
+usual, the invite is used up (`alreadyMember: true`), and they and the
+inviter share both ways straight away. A person's own invite does nothing
+for them.
 
 ## 3. Me
 

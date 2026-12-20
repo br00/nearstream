@@ -30,6 +30,7 @@ export type InviteRow = {
   expiresAt: string;
   usedBy?: string;
   usedAt?: string;
+  alreadyMember?: boolean;
 };
 
 type InviteIndexRow = { inviterId: string };
@@ -92,19 +93,27 @@ async function openInviteByHash(hash: string): Promise<OpenInvite | null> {
 // can't both get in. Per process, like the auth-code lock.
 const claiming = new Set<string>();
 
-/** Use up an invite for a new account under `email`. True when this call
- *  claimed it; false when it was already used, expired or being claimed. */
-export async function claimInvite(hash: string, email: string): Promise<boolean> {
+/** Use up an invite for `email`. Someone already on this instance can use
+ *  one too: they don't need it to get in, but it still makes them and the
+ *  inviter friends. True when this call claimed it; false when it was
+ *  already used, expired, being claimed, or is the email's own invite. */
+export async function claimInvite(
+  hash: string,
+  email: string,
+  { alreadyMember = false }: { alreadyMember?: boolean } = {},
+): Promise<boolean> {
   if (claiming.has(hash)) return false;
   claiming.add(hash);
   try {
     const open = await openInviteByHash(hash);
     if (!open) return false;
     const usedBy = normalizeEmail(email);
+    if (normalizeEmail(open.inviter.email) === usedBy) return false;
     await rows.put(rowPath(open.row.inviterId, hash), {
       ...open.row,
       usedBy,
       usedAt: new Date().toISOString(),
+      ...(alreadyMember ? { alreadyMember: true } : {}),
     });
     await joins.put(joinPath(usedBy), { inviterId: open.row.inviterId });
     return true;

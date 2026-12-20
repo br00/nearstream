@@ -93,7 +93,12 @@ async function appApiChecks({ alice, bob, carol, childA, childB }) {
 
   const s = await appSignIn(alice, childA);
   check("/auth/start answers 202", s.start.status === 202, s.start.text);
-  check("The email carries the nearstream:// link and the same code typed out", !!s.code && s.code === s.linkCode, s.mail ?? "no email");
+  check("The email carries a web link and the same code typed out", !!s.code && s.code === s.linkCode && s.link === `${A.url}/auth/app?code=${s.code}`, s.mail ?? "no email");
+  const linkPage = await fetch(s.link).then((r) => r.text());
+  check(
+    "…whose page hands the code to the app",
+    linkPage.includes(`nearstream://auth?server=${encodeURIComponent(new URL(A.url).host)}&amp;code=${s.code}`),
+  );
 
   const strangerSince = childA.logText().length;
   const { verifier: sv, challengeOf } = pkce();
@@ -346,7 +351,29 @@ async function inviteChecks({ alice, childA }) {
 
   const list = await v1(alice, "/invites");
   const row = list.json?.invites?.find((i) => i.code === invite.code);
-  check("Alice's invites show Dana joined", row?.status === "joined" && row?.joined?.name === "Dana" && row?.joined?.address === danaAddress, list.text);
+  check("Alice's invites show Dana joined", row?.status === "joined" && row?.joined?.name === "Dana" && row?.joined?.address === danaAddress && row?.joined?.alreadyMember === false, list.text);
+
+  const own = (await v1(alice, "/invites", { method: "POST" })).json;
+  const self = await startWithInvite(A, childA, alice.email, own.code);
+  await v1({ instance: A }, "/auth/token", { method: "POST", body: { code: self.code, verifier: self.verifier } });
+  const ownPeek = await v1({ instance: A }, `/invites/${own.code}`, { token: null });
+  check("Alice signing in with her own invite leaves it open", ownPeek.status === 200, ownPeek.text);
+
+  const fromDana = (await v1(dana, "/invites", { method: "POST" })).json;
+  const carolEmail = A.people.find((p) => p.handle === "carol").email;
+  const carolIn = await startWithInvite(A, childA, carolEmail, fromDana.code);
+  const carolTok = await v1({ instance: A }, "/auth/token", { method: "POST", body: { code: carolIn.code, verifier: carolIn.verifier } });
+  const carol = { instance: A, token: carolTok.json?.token };
+  check("Carol, already here, signs in through Dana's invite as herself", carolTok.status === 200 && carolTok.json?.user?.handle === "carol", carolTok.text);
+  const carolFriends = await v1(carol, "/friends");
+  check(
+    "…and she and Dana now read each other",
+    carolFriends.json?.friends?.some((f) => f.address === danaAddress) && carolFriends.json?.sharing?.some((s) => s.address === danaAddress),
+    carolFriends.text,
+  );
+  const danaList = await v1(dana, "/invites");
+  const carolRow = danaList.json?.invites?.find((i) => i.code === fromDana.code);
+  check("Dana's invite shows Carol was already a member", carolRow?.status === "joined" && carolRow?.joined?.alreadyMember === true, danaList.text);
 }
 
 // ─── the story ────────────────────────────────────────────────────────
