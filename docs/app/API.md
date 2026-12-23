@@ -249,7 +249,9 @@ Post (kind "picture") {
 }
 ```
 
-`thumbUrl` is the 600px copy; `url` is the original, often several MB. Lines
+`thumbUrl` is the 600px copy. `url` is the original for pictures posted on
+the web (often several MB) and the 1600px copy for pictures posted from the
+app (§5a). Lines
 and pictures come in one list, newest first. Other kinds arrive with their
 own slices, and the app skips any `kind` it doesn't know. Paging and errors as
 in §4 and §7.
@@ -343,11 +345,53 @@ outbox item.
 `Line` = `{ id, clientId?, text, tag, visibility, publishedAt }`.
 `clientId` is absent for Lines posted on the web. Voice notes posted on the
 web are listed too, with their caption as `text`; their audio isn't in v1.
-Voice notes and pictures can't be posted in v1 — they need upload URLs and
-get their own slice.
+Pictures are posted through §5a. Voice notes can't be posted from the app
+yet — they get their own slice.
 
 Posting a non-private Line and deleting any non-private Line both ring
 everyone you share with, so friends see the change in seconds.
+
+## 5a. Posting a picture
+
+Two steps: get signed upload URLs, PUT the bytes straight to storage, then
+post the picture with the keys.
+
+```
+POST /pictures/uploads   { "images": [ { "contentType": "image/jpeg" } ] }
+→ 200 {
+  "uploads": [ {
+    "image": { "uploadUrl", "key", "contentType" },
+    "thumb": { "uploadUrl", "key", "contentType": "image/jpeg" }
+  } ],                                   // one per image asked for, in order
+  "expiresInSeconds": 300
+}
+```
+
+PUT each file to its `uploadUrl` with exactly that `Content-Type` and no
+`Authorization` header (the URL is signed). 1–12 images; each is
+`image/jpeg | image/png | image/webp | image/gif`, else 400 `invalid` on
+`images`. A server with no media storage answers 503 `server`.
+
+```
+POST /pictures
+{
+  "clientId": "…",                        // as for Lines: same one twice → the first picture
+  "title": "Three bowls",                 // required, trimmed, ≤200; it becomes the page's address
+  "visibility": "friends",                // public | friends | private, default public
+  "images": [ { "key", "thumbKey", "contentType", "sizeBytes", "width", "height" } ]
+}
+→ 201 Post (kind "picture")   (200 Post on a repeat clientId)
+```
+
+The first image is the cover. `thumbKey`, `width` and `height` are optional,
+but the app always sends them. **Decision:** the app uploads a 1600px JPEG
+and a 600px thumbnail, never the camera original, so the location and camera
+details in the original never leave the phone.
+
+A title you already used on another picture is 400 `invalid` on `title`:
+the title is the picture's address on your site, so it must be unique. A
+retry for a picture that has since been deleted is 409 `conflict`. Posting
+a non-private picture rings everyone you share with, as a Line does.
 
 ## 6. Friends and sharing
 
@@ -409,7 +453,7 @@ its status.
 
 ## 8. Not in v1, on purpose
 
-Push notifications (the doorbell could wake the phone — later), media
+Push notifications (the doorbell could wake the phone — later), voice
 upload, essays, editing, in-app onboarding, multiple accounts. Each one is
 an additive slice.
 
@@ -446,8 +490,8 @@ Taken while building; each is small to change before an app ships against it.
    friends-only image or voice note comes through their key-scoped URL
    `{site}/feed/{token}/media/{ref}` (PROTOCOL.md §5), and `/reader` passes
    it through as-is, so the app — like the web reader's `<img>` tags today —
-   holds a URL with the friend's key in its path. The lab can't show this
-   (it has no R2, so no media). Closing it means proxying friends-only media
+   holds a URL with the friend's key in its path. `npm run lab:test` allows
+   exactly this shape in `/reader` and flags a key anywhere else. Closing it means proxying friends-only media
    through your own server (costs bandwidth) or a per-media URL scheme in
    the protocol. Not done in v1; flagged.
 8. **Rate limits and the code lock are per process**, like the doorbell's.

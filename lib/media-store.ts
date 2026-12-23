@@ -34,6 +34,20 @@ export function isAllowedContentType(value: unknown): value is AllowedType {
   );
 }
 
+// Image-only variant: what a picture (inventory item) may be made of.
+const IMAGE_TYPES: readonly AllowedType[] = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+];
+export function isAllowedImageType(value: unknown): value is AllowedType {
+  return (
+    typeof value === "string" &&
+    (IMAGE_TYPES as readonly string[]).includes(value)
+  );
+}
+
 // Audio-only variant of the same check. Used by the stream upload-url
 // route so a caller can't sneak an image PUT through the audio endpoint
 // (or vice versa via the inventory endpoint).
