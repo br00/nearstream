@@ -237,8 +237,22 @@ Post (kind "line") {
 }
 ```
 
-Only Lines for now; other kinds arrive with their own slices, and the app
-skips any `kind` it doesn't know. Paging and errors as in §4 and §7.
+```
+Post (kind "picture") {
+  id           "po_…"
+  kind         "picture"
+  group        "library"
+  author, publishedAt, visibility             // as for a Line
+  title                                        // always set; the web requires it
+  images       [ { url, thumbUrl?, width?, height? } ]   // at least one; the first is the cover
+  url          the picture's page on your site
+}
+```
+
+`thumbUrl` is the 600px copy; `url` is the original, often several MB. Lines
+and pictures come in one list, newest first. Other kinds arrive with their
+own slices, and the app skips any `kind` it doesn't know. Paging and errors as
+in §4 and §7.
 
 ## 4. Reader
 

@@ -1,13 +1,21 @@
 import { store } from "@/lib/store";
-import { authorView, isLine, linePostView } from "@/lib/api-v1-views";
+import { inventoryStore } from "@/lib/inventory-store";
+import { siteUrlFor } from "@/lib/protocol";
+import { authorView, isLine, linePostView, picturePostView } from "@/lib/api-v1-views";
 import { ok, paginate, requireUser, v1 } from "@/lib/api-v1";
+import { imagesOf } from "@/schemas/inventory";
 
 export const GET = v1(async (request: Request) => {
   const auth = await requireUser(request);
   if (auth instanceof Response) return auth;
-  const lines = (await store.list(auth.user.id)).filter(isLine);
-  const page = paginate(new URL(request.url), lines, (e) => ({ t: e.publishedAt, id: e.id }));
-  if (page instanceof Response) return page;
   const author = authorView(auth.user);
-  return ok({ items: page.items.map((e) => linePostView(e, author)), next: page.next });
+  const siteUrl = siteUrlFor(auth.user);
+  const [entries, pictures] = await Promise.all([store.list(auth.user.id), inventoryStore.list(auth.user.id)]);
+  const posts = [
+    ...entries.filter(isLine).map((e) => linePostView(e, author)),
+    ...pictures.filter((p) => imagesOf(p).length > 0).map((p) => picturePostView(p, author, siteUrl)),
+  ];
+  const page = paginate(new URL(request.url), posts, (p) => ({ t: p.publishedAt, id: p.id }));
+  if (page instanceof Response) return page;
+  return ok(page);
 });
