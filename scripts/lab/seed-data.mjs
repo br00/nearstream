@@ -14,6 +14,22 @@ export const ALICE = {
     { text: "The kiln behaved.", tag: "making", visibility: "public" },
     { text: "Rain on the skylight while I write this.", tag: "being", visibility: "public" },
   ],
+  pictures: [
+    {
+      title: "Three bowls, one standing",
+      visibility: "public",
+      images: [
+        { key: "lab-bowls-1.jpg", contentType: "image/jpeg", sizeBytes: 1000, thumbKey: "lab-bowls-1-thumb.jpg", width: 1600, height: 1200 },
+        { key: "lab-bowls-2.jpg", contentType: "image/jpeg", sizeBytes: 1000, width: 1200, height: 1600 },
+        { key: "lab-bowls-3.jpg", contentType: "image/jpeg", sizeBytes: 1000 },
+      ],
+    },
+    {
+      title: "Celadon, out of the kiln",
+      visibility: "friends",
+      images: [{ key: "lab-celadon.jpg", contentType: "image/jpeg", sizeBytes: 1000, width: 1200, height: 1200 }],
+    },
+  ],
 };
 
 export const BOB = {

@@ -169,6 +169,41 @@ async function appApiChecks({ alice, bob, carol, childA, childB }) {
   const secondPage = firstPage.json?.next ? await v1(alice, `/sites/me/posts?limit=1&before=${encodeURIComponent(firstPage.json.next)}`) : null;
   check("…and pages with an opaque cursor", firstPage.json?.items?.length === 1 && !!secondPage && secondPage.json?.items?.[0]?.id !== firstPage.json.items[0].id, firstPage.text);
 
+  const pictureTitle = `site private picture ${run}`;
+  await post(alice, "/api/inventory", {
+    title: pictureTitle,
+    visibility: "private",
+    images: [
+      { key: `lab-${run}-1.jpg`, contentType: "image/jpeg", sizeBytes: 1000, thumbKey: `lab-${run}-1-thumb.jpg`, width: 1200, height: 900 },
+      { key: `lab-${run}-2.jpg`, contentType: "image/jpeg", sizeBytes: 1000 },
+    ],
+  });
+  const lineAfter = `site line after the picture ${run}`;
+  await post(alice, "/api/stream", { text: lineAfter, tag: "being", visibility: "public" });
+  const withPicture = (await v1(alice, "/sites/me/posts?limit=100")).json?.items ?? [];
+  const picture = withPicture.find((p) => p.title === pictureTitle);
+  check(
+    "/sites/me/posts shows the owner's private picture as a library post",
+    picture?.id?.startsWith("po_") && picture.kind === "picture" && picture.group === "library" && picture.visibility === "private" && picture.author?.address === alice.address,
+    JSON.stringify(picture),
+  );
+  check(
+    "…with absolute image URLs, the thumbnail and size only where known",
+    picture?.images?.length === 2 &&
+      picture.images[0].url === `${A.url}/api/media/lab-${run}-1.jpg` &&
+      picture.images[0].thumbUrl === `${A.url}/api/media/lab-${run}-1-thumb.jpg` &&
+      picture.images[0].width === 1200 &&
+      !("thumbUrl" in picture.images[1]) &&
+      !("width" in picture.images[1]),
+    JSON.stringify(picture?.images),
+  );
+  check("…and a link to its page", picture?.url?.startsWith(`${site.json?.person?.siteUrl}/library/inventory/`), picture?.url);
+  check(
+    "…in date order among the Lines",
+    withPicture.findIndex((p) => p.text === lineAfter) < withPicture.indexOf(picture) &&
+      withPicture.indexOf(picture) < withPicture.findIndex((p) => p.text === siteTexts[2].text),
+  );
+
   console.log("\nApp API v1 — sharing over v1");
   const share = await v1(alice, "/sharing", { method: "POST", body: { address: bob.address } });
   check("Alice shares with Bob → 201 with an opaque id", share.status === 201 && share.json?.id?.startsWith("sh_") && share.json?.address === bob.address, share.text);

@@ -17,6 +17,7 @@ import { visibilityOf } from "@/schemas/visibility";
 import type { Letter } from "@/schemas/letter";
 import { normalizeProfileMark } from "@/lib/profile-mark-variants";
 import type { InviteRow } from "@/lib/invites";
+import { imagesOf, type InventoryItem } from "@/schemas/inventory";
 
 // ─── me ──────────────────────────────────────────────────────────────
 
@@ -111,6 +112,32 @@ export function linePostView(entry: StreamEntry, author: AuthorView) {
     mode: entry.tag,
     text: entry.text.trim(),
   };
+}
+
+export function picturePostView(item: InventoryItem, author: AuthorView, siteUrl: string) {
+  const images = imagesOf(item).map((img) => ({
+    url: mediaUrl(img.key),
+    ...(img.thumbKey ? { thumbUrl: mediaUrl(img.thumbKey) } : {}),
+    ...(img.width ? { width: img.width } : {}),
+    ...(img.height ? { height: img.height } : {}),
+  }));
+  return {
+    id: toId("po", item.id),
+    kind: "picture",
+    group: "library",
+    author,
+    publishedAt: item.publishedAt,
+    visibility: visibilityOf(item),
+    title: item.title,
+    images,
+    url: `${siteUrl}/library/inventory/${item.slug}`,
+  };
+}
+
+/** Media keys are unguessable, so the owner's own media is served from the
+ *  instance directly; friends reach friends-only media through key feeds. */
+function mediaUrl(key: string): string {
+  return `${instanceUrl()}/api/media/${key}`;
 }
 
 // ─── friends ─────────────────────────────────────────────────────────

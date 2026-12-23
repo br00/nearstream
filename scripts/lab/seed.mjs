@@ -27,6 +27,9 @@ async function publish(person, content) {
   for (const line of content.lines) {
     await expectOk(await webPost(person, "/api/stream", line), `${person.name}'s Line "${line.text}"`);
   }
+  for (const picture of content.pictures ?? []) {
+    await expectOk(await webPost(person, "/api/inventory", picture), `${person.name}'s picture "${picture.title}"`);
+  }
 }
 
 export async function seed([childA, childB]) {
