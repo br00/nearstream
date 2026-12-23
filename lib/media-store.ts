@@ -165,9 +165,13 @@ class R2MediaStore implements MediaStore {
     }
     const contentType =
       res.headers.get("content-type") ?? "application/octet-stream";
+    // Without a length, a stream that breaks halfway ends like a finished
+    // file: the client draws half a photo and the CDN caches it for a year.
+    const contentLength = res.headers.get("content-length");
     return new Response(res.body, {
       headers: {
         "Content-Type": contentType,
+        ...(contentLength ? { "Content-Length": contentLength } : {}),
         "Cache-Control": "public, max-age=31536000, immutable",
       },
     });
