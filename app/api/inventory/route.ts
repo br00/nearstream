@@ -2,8 +2,8 @@ import { revalidatePath } from "next/cache";
 import { inventoryStore } from "@/lib/inventory-store";
 import { slugify, isInventoryStatus } from "@/schemas/inventory";
 import { isVisibility, type Visibility } from "@/schemas/visibility";
-import type { InventoryImage, NewInventoryItem } from "@/schemas/inventory";
-import { isAllowedContentType } from "@/lib/media-store";
+import type { NewInventoryItem } from "@/schemas/inventory";
+import { validateImages } from "@/lib/inventory-images";
 import { getSession } from "@/lib/auth";
 import { userStore } from "@/lib/user-store";
 import { tenantBase } from "@/lib/tenant-domains";
@@ -162,95 +162,4 @@ export async function POST(request: Request) {
 
   const redirectTo = `${tenantBase(handle)}/library/inventory/${item.slug}`;
   return Response.json({ item, redirectTo }, { status: 201 });
-}
-
-// Validate the cover + extras as a single canonical array. Accepts the
-// new `images` field (array of image objects) or the legacy `image`
-// field (a single object); rejects both being missing. Cap matches the
-// upload-url route's MAX_IMAGES so the two limits don't drift.
-const MAX_IMAGES = 12;
-function validateImages(
-  imagesValue: unknown,
-  legacyImage: unknown,
-): InventoryImage[] | string {
-  let raw: unknown[];
-  if (Array.isArray(imagesValue) && imagesValue.length > 0) {
-    raw = imagesValue;
-  } else if (legacyImage && typeof legacyImage === "object") {
-    raw = [legacyImage];
-  } else {
-    return "at least one image is required";
-  }
-  if (raw.length > MAX_IMAGES) {
-    return `too many images (max ${MAX_IMAGES} per item)`;
-  }
-  const out: InventoryImage[] = [];
-  for (let i = 0; i < raw.length; i++) {
-    const r = validateImage(raw[i]);
-    if (typeof r === "string") return `images[${i}]: ${r.replace(/^image\./, "")}`;
-    out.push(r);
-  }
-  return out;
-}
-
-function validateImage(value: unknown): InventoryImage | string {
-  if (!value || typeof value !== "object") return "image is required";
-  const { key, contentType, sizeBytes, thumbKey, width, height } =
-    value as Record<string, unknown>;
-
-  if (
-    typeof key !== "string" ||
-    key.length === 0 ||
-    key.includes("/") ||
-    key.includes("..")
-  ) {
-    return "image.key is invalid";
-  }
-  if (!isAllowedContentType(contentType)) {
-    return "image.contentType is not allowed";
-  }
-  if (
-    typeof sizeBytes !== "number" ||
-    sizeBytes <= 0 ||
-    !Number.isFinite(sizeBytes)
-  ) {
-    return "image.sizeBytes is invalid";
-  }
-
-  const result: InventoryImage = { key, contentType, sizeBytes };
-
-  if (thumbKey !== undefined && thumbKey !== null) {
-    if (
-      typeof thumbKey !== "string" ||
-      thumbKey.length === 0 ||
-      thumbKey.includes("/") ||
-      thumbKey.includes("..")
-    ) {
-      return "image.thumbKey is invalid";
-    }
-    result.thumbKey = thumbKey;
-  }
-
-  if (width !== undefined && width !== null) {
-    if (
-      typeof width !== "number" ||
-      width <= 0 ||
-      !Number.isFinite(width)
-    ) {
-      return "image.width is invalid";
-    }
-    result.width = Math.round(width);
-  }
-  if (height !== undefined && height !== null) {
-    if (
-      typeof height !== "number" ||
-      height <= 0 ||
-      !Number.isFinite(height)
-    ) {
-      return "image.height is invalid";
-    }
-    result.height = Math.round(height);
-  }
-
-  return result;
 }

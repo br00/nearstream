@@ -204,6 +204,50 @@ async function appApiChecks({ alice, bob, carol, childA, childB }) {
       withPicture.indexOf(picture) < withPicture.findIndex((p) => p.text === siteTexts[2].text),
   );
 
+  console.log("\nApp API v1 — posting a picture");
+  const badUpload = await v1(alice, "/pictures/uploads", { method: "POST", body: { images: [{ contentType: "audio/webm" }] } });
+  check("Asking to upload a non-image is 400 on images", badUpload.status === 400 && badUpload.json?.error?.field === "images", badUpload.text);
+  const noMedia = await v1(alice, "/pictures/uploads", { method: "POST", body: { images: [{ contentType: "image/jpeg" }] } });
+  check("Without media storage, upload URLs are a 503 server error", noMedia.status === 503 && noMedia.json?.error?.code === "server", noMedia.text);
+
+  const appPictureTitle = `picture from the app ${run}`;
+  const appPicture = {
+    clientId: `pic-${run}`,
+    title: `  ${appPictureTitle}  `,
+    visibility: "friends",
+    images: [
+      { key: `app-${run}-1.jpg`, thumbKey: `app-${run}-1-thumb.jpg`, contentType: "image/jpeg", sizeBytes: 300_000, width: 1600, height: 1200 },
+      { key: `app-${run}-2.jpg`, thumbKey: `app-${run}-2-thumb.jpg`, contentType: "image/jpeg", sizeBytes: 280_000, width: 1200, height: 1600 },
+    ],
+  };
+  const pic1 = await v1(alice, "/pictures", { method: "POST", body: appPicture });
+  check(
+    "POST /pictures → 201, a picture post with its images in order",
+    pic1.status === 201 &&
+      pic1.json?.kind === "picture" &&
+      pic1.json?.id?.startsWith("po_") &&
+      pic1.json?.title === appPictureTitle &&
+      pic1.json?.visibility === "friends" &&
+      pic1.json?.images?.map((i) => i.url).join() === `${A.url}/api/media/app-${run}-1.jpg,${A.url}/api/media/app-${run}-2.jpg` &&
+      pic1.json?.images?.[1]?.thumbUrl === `${A.url}/api/media/app-${run}-2-thumb.jpg`,
+    pic1.text,
+  );
+  const pic2 = await v1(alice, "/pictures", { method: "POST", body: appPicture });
+  check("Same clientId again → 200, the first picture", pic2.status === 200 && pic2.json?.id === pic1.json?.id, pic2.text);
+  const afterPicture = (await v1(alice, "/sites/me/posts?limit=100")).json?.items ?? [];
+  check("…once in /sites/me/posts, newest first", afterPicture.filter((p) => p.title === appPictureTitle).length === 1 && afterPicture[0]?.id === pic1.json?.id);
+  const sameTitle = await v1(alice, "/pictures", { method: "POST", body: { ...appPicture, clientId: `pic-${run}-again` } });
+  check("The same title on a new picture is 400 on title", sameTitle.status === 400 && sameTitle.json?.error?.field === "title", sameTitle.text);
+  const noTitle = await v1(alice, "/pictures", { method: "POST", body: { ...appPicture, clientId: `pic-${run}-b`, title: "  " } });
+  check("A blank title is 400 on title", noTitle.status === 400 && noTitle.json?.error?.field === "title", noTitle.text);
+  const noImages = await v1(alice, "/pictures", { method: "POST", body: { ...appPicture, clientId: `pic-${run}-c`, title: `${appPictureTitle} c`, images: [] } });
+  check("No images is 400 on images", noImages.status === 400 && noImages.json?.error?.field === "images", noImages.text);
+  const audioImage = await v1(alice, "/pictures", {
+    method: "POST",
+    body: { ...appPicture, clientId: `pic-${run}-d`, title: `${appPictureTitle} d`, images: [{ key: `app-${run}.webm`, contentType: "audio/webm", sizeBytes: 10 }] },
+  });
+  check("An audio file as an image is 400 on images", audioImage.status === 400 && audioImage.json?.error?.field === "images", audioImage.text);
+
   console.log("\nApp API v1 — sharing over v1");
   const share = await v1(alice, "/sharing", { method: "POST", body: { address: bob.address } });
   check("Alice shares with Bob → 201 with an opaque id", share.status === 201 && share.json?.id?.startsWith("sh_") && share.json?.address === bob.address, share.text);
@@ -283,8 +327,14 @@ async function appApiChecks({ alice, bob, carol, childA, childB }) {
   check("…and its token now gets 401", dead.status === 401 && dead.json?.error?.code === "unauthorized", dead.text);
   check("…while the phone's still works", (await v1(alice, "/me")).status === 200);
 
-  const leaks = v1Bodies.filter((b) => /\/feed\/k_|k_[A-Za-z0-9_-]{32}/.test(b.text));
+  // API.md §10 decision 7: a friend's friends-only media is reached through
+  // their key-scoped media URL. That one shape is allowed; any other key is a leak.
+  const keyMediaUrl = /"https?:\/\/[^"]*\/feed\/k_[A-Za-z0-9_-]+\/media\/[^"/]+"/;
+  const keyMedia = v1Bodies.filter((b) => keyMediaUrl.test(b.text));
+  const withoutKeyMedia = (text) => text.replace(new RegExp(keyMediaUrl, "g"), '""');
+  const leaks = v1Bodies.filter((b) => /\/feed\/k_|k_[A-Za-z0-9_-]{32}/.test(withoutKeyMedia(b.text)));
   check(`No key URL or key token in any of ${v1Bodies.length} v1 responses`, leaks.length === 0, leaks.map((l) => l.path).join(", "));
+  check("…except friends-only media URLs in the reader (decision 7)", keyMedia.every((b) => b.path.startsWith("/reader")), keyMedia.map((b) => b.path).join(", "));
 }
 
 // A new person joins Alice's instance through her invite (API.md §2a).

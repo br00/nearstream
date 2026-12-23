@@ -1,5 +1,6 @@
-import { mediaStore, isAllowedContentType } from "@/lib/media-store";
+import { mediaStore, isAllowedImageType } from "@/lib/media-store";
 import { getSession } from "@/lib/auth";
+import { MAX_IMAGES } from "@/lib/inventory-images";
 
 // Returns one pair (original + thumb) per image the client wants to upload.
 // Single-image callers (which is what the form was before slice 33) send
@@ -7,8 +8,6 @@ import { getSession } from "@/lib/auth";
 // callers send `{ images: [{ contentType }, ...] }` and get back
 // `{ uploads: [{ upload, thumb }] }`. Both shapes are returned on a
 // multi-image request so the call site doesn't need to know which it is.
-
-const MAX_IMAGES = 12;
 
 export async function POST(request: Request) {
   const session = await getSession();
@@ -53,7 +52,7 @@ export async function POST(request: Request) {
     );
   }
   for (const ct of contentTypes) {
-    if (!isAllowedContentType(ct)) {
+    if (!isAllowedImageType(ct)) {
       return Response.json(
         {
           error: `unsupported image type. Allowed: image/jpeg, image/png, image/webp, image/gif`,
