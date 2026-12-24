@@ -248,6 +248,47 @@ async function appApiChecks({ alice, bob, carol, childA, childB }) {
   });
   check("An audio file as an image is 400 on images", audioImage.status === 400 && audioImage.json?.error?.field === "images", audioImage.text);
 
+  console.log("\nApp API v1 — posting a voice note");
+  const badVoiceUpload = await v1(alice, "/voice/uploads", { method: "POST", body: { contentType: "image/jpeg" } });
+  check("Asking to upload a non-audio voice note is 400 on contentType", badVoiceUpload.status === 400 && badVoiceUpload.json?.error?.field === "contentType", badVoiceUpload.text);
+  const noVoiceMedia = await v1(alice, "/voice/uploads", { method: "POST", body: { contentType: "audio/mp4" } });
+  check("Without media storage, a voice upload URL is a 503 server error", noVoiceMedia.status === 503 && noVoiceMedia.json?.error?.code === "server", noVoiceMedia.text);
+
+  const voiceCaption = `a voice note from the app ${run}`;
+  const voiceNote = {
+    clientId: `voice-${run}`,
+    caption: `  ${voiceCaption} `,
+    tag: "being",
+    visibility: "friends",
+    audio: { key: `voice-${run}.m4a`, mime: "audio/mp4", durationMs: 12_400 },
+  };
+  const voice1 = await v1(alice, "/voice", { method: "POST", body: voiceNote });
+  check(
+    "POST /voice → 201, a voice post with its audio",
+    voice1.status === 201 &&
+      voice1.json?.kind === "voice" &&
+      voice1.json?.id?.startsWith("po_") &&
+      voice1.json?.caption === voiceCaption &&
+      voice1.json?.mode === "being" &&
+      voice1.json?.visibility === "friends" &&
+      voice1.json?.audio?.url === `${A.url}/api/media/voice-${run}.m4a` &&
+      voice1.json?.audio?.mime === "audio/mp4" &&
+      voice1.json?.audio?.durationMs === 12_400,
+    voice1.text,
+  );
+  const voice2 = await v1(alice, "/voice", { method: "POST", body: voiceNote });
+  check("Same clientId again → 200, the first voice note", voice2.status === 200 && voice2.json?.id === voice1.json?.id, voice2.text);
+  const afterVoice = (await v1(alice, "/sites/me/posts?limit=100")).json?.items ?? [];
+  check("…once in /sites/me/posts as a voice post, newest first", afterVoice.filter((p) => p.kind === "voice" && p.caption === voiceCaption).length === 1 && afterVoice[0]?.id === voice1.json?.id);
+  const noCaption = await v1(alice, "/voice", { method: "POST", body: { ...voiceNote, clientId: `voice-${run}-b`, caption: undefined } });
+  check("A voice note without a caption leaves caption out", noCaption.status === 201 && !("caption" in (noCaption.json ?? {})), noCaption.text);
+  const tooLong = await v1(alice, "/voice", { method: "POST", body: { ...voiceNote, clientId: `voice-${run}-c`, audio: { ...voiceNote.audio, durationMs: 61_000 } } });
+  check("A recording over 60 seconds is 400 on audio", tooLong.status === 400 && tooLong.json?.error?.field === "audio", tooLong.text);
+  const noAudio = await v1(alice, "/voice", { method: "POST", body: { ...voiceNote, clientId: `voice-${run}-d`, audio: undefined } });
+  check("No audio is 400 on audio", noAudio.status === 400 && noAudio.json?.error?.field === "audio", noAudio.text);
+  const imageAudio = await v1(alice, "/voice", { method: "POST", body: { ...voiceNote, clientId: `voice-${run}-e`, audio: { ...voiceNote.audio, mime: "image/jpeg" } } });
+  check("An image as a recording is 400 on audio", imageAudio.status === 400 && imageAudio.json?.error?.field === "audio", imageAudio.text);
+
   console.log("\nApp API v1 — sharing over v1");
   const share = await v1(alice, "/sharing", { method: "POST", body: { address: bob.address } });
   check("Alice shares with Bob → 201 with an opaque id", share.status === 201 && share.json?.id?.startsWith("sh_") && share.json?.address === bob.address, share.text);

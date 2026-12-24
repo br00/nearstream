@@ -11,7 +11,7 @@ import { revalidatePath } from "next/cache";
 import { jsonCollection } from "@/lib/json-collection";
 import { store } from "@/lib/store";
 import { announceNew } from "@/lib/sharing";
-import type { ModeTag, StreamEntry } from "@/schemas/stream";
+import type { ModeTag, StreamAudio, StreamEntry } from "@/schemas/stream";
 import type { Visibility } from "@/schemas/visibility";
 import type { User } from "@/schemas/user";
 
@@ -23,6 +23,16 @@ export function isClientIdShaped(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value);
 }
 
+/** A Line, or a voice note when `audio` is set (`text` is then its
+ *  optional caption). Both share the clientId index. */
+export type NewAppLine = {
+  clientId: string;
+  text: string;
+  tag: ModeTag;
+  visibility: Visibility;
+  audio?: StreamAudio;
+};
+
 export type PostResult =
   | { kind: "created"; entry: StreamEntry }
   | { kind: "existing"; entry: StreamEntry }
@@ -33,7 +43,7 @@ const inFlight = new Map<string, Promise<PostResult>>();
 
 export function postLine(
   user: User,
-  input: { clientId: string; text: string; tag: ModeTag; visibility: Visibility },
+  input: NewAppLine,
 ): Promise<PostResult> {
   const key = `${user.id}|${input.clientId}`;
   const running = inFlight.get(key);
@@ -45,7 +55,7 @@ export function postLine(
 
 async function doPost(
   user: User,
-  input: { clientId: string; text: string; tag: ModeTag; visibility: Visibility },
+  input: NewAppLine,
 ): Promise<PostResult> {
   const path = indexPath(user.id, input.clientId);
   const seen = await clientIndex.get(path);
@@ -59,6 +69,7 @@ async function doPost(
     tag: input.tag,
     visibility: input.visibility,
     clientId: input.clientId,
+    ...(input.audio ? { audio: input.audio } : {}),
   });
   await clientIndex.put(path, { lineId: entry.id, createdAt: entry.publishedAt });
   afterLineChange(user, entry);

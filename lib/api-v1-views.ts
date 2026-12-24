@@ -114,6 +114,26 @@ export function linePostView(entry: StreamEntry, author: AuthorView) {
   };
 }
 
+export function isVoice(entry: StreamEntry): boolean {
+  return !!entry.audio;
+}
+
+export function voicePostView(entry: StreamEntry, author: AuthorView) {
+  const audio = entry.audio!;
+  const caption = entry.text.trim();
+  return {
+    id: toId("po", entry.id),
+    kind: "voice",
+    group: "stream",
+    author,
+    publishedAt: entry.publishedAt,
+    visibility: visibilityOf(entry),
+    mode: entry.tag,
+    ...(caption ? { caption } : {}),
+    audio: { url: mediaUrl(audio.key), mime: audio.mime, durationMs: audio.durationMs },
+  };
+}
+
 export function picturePostView(item: InventoryItem, author: AuthorView, siteUrl: string) {
   const images = imagesOf(item).map((img) => ({
     url: mediaUrl(img.key),
