@@ -331,6 +331,41 @@ async function appApiChecks({ alice, bob, carol, childA, childB }) {
   const tooBig = await v1(alice, "/music", { method: "POST", body: { ...track, clientId: `track-${run}-d`, title: `${trackTitle} d`, audio: { ...track.audio, sizeBytes: 21 * 1024 * 1024 } } });
   check("A track over 20 MB is 400 on audio", tooBig.status === 400 && tooBig.json?.error?.field === "audio", tooBig.text);
 
+  console.log("\nApp API v1 — posting an essay");
+  const badEssayImage = await v1(alice, "/essays/images/uploads", { method: "POST", body: { contentType: "audio/mp4" } });
+  check("Asking to upload a non-image for an essay is 400 on contentType", badEssayImage.status === 400 && badEssayImage.json?.error?.field === "contentType", badEssayImage.text);
+  const noEssayMedia = await v1(alice, "/essays/images/uploads", { method: "POST", body: { contentType: "image/jpeg" } });
+  check("Without media storage, essay image URLs are a 503 server error", noEssayMedia.status === 503 && noEssayMedia.json?.error?.code === "server", noEssayMedia.text);
+
+  const essayTitle = `An essay from the app ${run}`;
+  const essay = {
+    clientId: `essay-${run}`,
+    title: ` ${essayTitle} `,
+    body: "  The kiln **behaved**, mostly.\n\n![a bowl](/api/media/00000000-0000-4000-8000-000000000000.jpg)\n\nMore later.  ",
+    visibility: "public",
+  };
+  const essay1 = await v1(alice, "/essays", { method: "POST", body: essay });
+  check(
+    "POST /essays → 201, an essay post with its Markdown and an excerpt",
+    essay1.status === 201 &&
+      essay1.json?.kind === "essay" &&
+      essay1.json?.group === "library" &&
+      essay1.json?.title === essayTitle &&
+      essay1.json?.body?.startsWith("The kiln **behaved**, mostly.") &&
+      essay1.json?.excerpt === "The kiln behaved, mostly. More later." &&
+      essay1.json?.url?.startsWith(`${site.json?.person?.siteUrl}/library/`),
+    essay1.text,
+  );
+  check("…with its image links made absolute", essay1.json?.body?.includes(`](${A.url}/api/media/00000000-0000-4000-8000-000000000000.jpg)`), essay1.json?.body);
+  const essay2 = await v1(alice, "/essays", { method: "POST", body: essay });
+  check("Same clientId again → 200, the first essay", essay2.status === 200 && essay2.json?.id === essay1.json?.id, essay2.text);
+  const afterEssay = (await v1(alice, "/sites/me/posts?limit=100")).json?.items ?? [];
+  check("…once in /sites/me/posts as an essay, newest first", afterEssay.filter((p) => p.kind === "essay" && p.title === essayTitle).length === 1 && afterEssay[0]?.id === essay1.json?.id);
+  const sameEssayTitle = await v1(alice, "/essays", { method: "POST", body: { ...essay, clientId: `essay-${run}-b` } });
+  check("The same title on a new essay is 400 on title", sameEssayTitle.status === 400 && sameEssayTitle.json?.error?.field === "title", sameEssayTitle.text);
+  const noBody = await v1(alice, "/essays", { method: "POST", body: { ...essay, clientId: `essay-${run}-c`, title: `${essayTitle} c`, body: "  " } });
+  check("A blank essay is 400 on body", noBody.status === 400 && noBody.json?.error?.field === "body", noBody.text);
+
   console.log("\nApp API v1 — sharing over v1");
   const share = await v1(alice, "/sharing", { method: "POST", body: { address: bob.address } });
   check("Alice shares with Bob → 201 with an opaque id", share.status === 201 && share.json?.id?.startsWith("sh_") && share.json?.address === bob.address, share.text);
@@ -377,6 +412,14 @@ async function appApiChecks({ alice, bob, carol, childA, childB }) {
     return !!item;
   });
   check("Alice's friends-only Line reaches Bob's /reader", reached);
+  let essayItem;
+  const essayReached = await eventually(async () => {
+    await v1(bob, "/reader/refresh", { method: "POST" });
+    const r = await v1(bob, "/reader?limit=100");
+    essayItem = r.json?.items?.find((i) => i.kind === "essay" && i.title === essayTitle);
+    return !!essayItem;
+  });
+  check("Alice's essay reaches Bob's /reader with its body as Markdown", essayReached && essayItem?.body?.includes("The kiln **behaved**, mostly."), JSON.stringify(essayItem));
   check("…marked friends, from Alice", item?.visibility === "friends" && item?.friend?.address === alice.address && item?.id?.startsWith("fe_"), JSON.stringify(item));
   const page1 = await v1(bob, "/reader?limit=1");
   const page2 = page1.json?.next ? await v1(bob, `/reader?limit=1&before=${encodeURIComponent(page1.json.next)}`) : null;

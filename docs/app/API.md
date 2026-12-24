@@ -267,6 +267,16 @@ Post (kind "track") {
 }
 ```
 
+```
+Post (kind "essay") {
+  id, kind "essay", group "library", author, publishedAt, visibility
+  title
+  excerpt      the first ~200 characters as plain text, for a card
+  body         Markdown, as written; image links absolute
+  url          the essay's page on your site
+}
+```
+
 `thumbUrl` is the 600px copy. `url` is the original for pictures posted on
 the web (often several MB) and the 1600px copy for pictures posted from the
 app (§5a). Lines
@@ -306,6 +316,10 @@ ReaderItem {
   reader now stores that mark (`FeedEntry.visibility`); items fetched before
   this change read as `public` until the friend's next refresh.
 - `friend.address` is absent for a feed added by hand with no homepage.
+- An essay also carries `body`: the essay as Markdown, converted from the
+  HTML in the friend's feed (`lib/html-markdown.ts`: headings, emphasis,
+  links, images, lists, quotes, code, rules), so the app renders friends'
+  essays like your own.
 
 Optional fields are omitted, not `null`. Media URLs are absolute and work
 without the token (friends-only media already uses key-scoped URLs,
@@ -363,7 +377,7 @@ outbox item.
 `Line` = `{ id, clientId?, text, tag, visibility, publishedAt }`.
 `clientId` is absent for Lines posted on the web. Voice notes posted on the
 web are listed too, with their caption as `text`; their audio isn't in v1.
-Pictures are posted through §5a, voice notes through §5b, tracks through §5c.
+Pictures are posted through §5a, voice notes through §5b, tracks through §5c, essays through §5d.
 
 Posting a non-private Line and deleting any non-private Line both ring
 everyone you share with, so friends see the change in seconds.
@@ -463,6 +477,28 @@ A file over 20 MB is 400 on `audio`. A reused title is 400 on `title`, a
 retry after delete 409. The app sends the cover as a 1600px JPEG and a 600px
 thumbnail, as for pictures.
 
+## 5d. Posting an essay
+
+```
+POST /essays/images/uploads   { "contentType": "image/jpeg" }
+→ 200 { "upload": { "uploadUrl", "key", "contentType" }, "src": "/api/media/…", "url": "https://…/api/media/…", "token", "expiresInSeconds" }
+
+POST /essays
+{
+  "clientId": "…",                 // same one twice → the first essay, 200
+  "title": "On kilns",             // required, ≤200; it becomes the page's address
+  "body": "Markdown…",             // required, ≤50 000
+  "visibility": "public",
+  "imageTokens": [ "…" ]           // one per image uploaded for this essay
+}
+→ 201 Post (kind "essay")   (200 on a repeat clientId)
+```
+
+Put an image in the Markdown as `![alt](src)` and send its `token`; the
+server keeps the images the body still uses and deletes the rest, as the web
+editor does. `url` is `src` made absolute, for the app's preview. A reused
+title is 400 on `title`, a blank body 400 on `body`, a retry after delete 409.
+
 ## 6. Friends and sharing
 
 The same operations as `/reader/friends` on the web.
@@ -523,7 +559,7 @@ its status.
 
 ## 8. Not in v1, on purpose
 
-Push notifications (the doorbell could wake the phone — later), essays, editing, in-app onboarding, multiple accounts. Each one is
+Push notifications (the doorbell could wake the phone — later), editing, in-app onboarding, multiple accounts. Each one is
 an additive slice.
 
 ## 9. Open questions — answered for v1

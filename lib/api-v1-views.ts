@@ -19,6 +19,8 @@ import { normalizeProfileMark } from "@/lib/profile-mark-variants";
 import type { InviteRow } from "@/lib/invites";
 import { imagesOf, type InventoryItem } from "@/schemas/inventory";
 import type { MusicTrack } from "@/schemas/music";
+import type { Essay } from "@/schemas/essay";
+import { htmlToMarkdown } from "@/lib/html-markdown";
 
 // ─── me ──────────────────────────────────────────────────────────────
 
@@ -182,6 +184,38 @@ export function trackPostView(track: MusicTrack, author: AuthorView, siteUrl: st
   };
 }
 
+/** Your essay as stored: Markdown, with the relative `/api/media/` image
+ *  links made absolute so the app can load them. `excerpt` is its first
+ *  words as plain text, for a card. */
+export function essayPostView(essay: Essay, author: AuthorView, siteUrl: string) {
+  const body = essay.body.replace(/\]\(\/api\/media\//g, `](${instanceUrl()}/api/media/`);
+  return {
+    id: toId("po", essay.id),
+    kind: "essay",
+    group: "library",
+    author,
+    publishedAt: essay.publishedAt,
+    visibility: visibilityOf(essay),
+    title: essay.title,
+    excerpt: excerptOf(essay.body),
+    body,
+    url: `${siteUrl}/library/${essay.slug}`,
+  };
+}
+
+function excerptOf(markdown: string): string {
+  const text = markdown
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*_`~]+/g, "")
+    .replace(/^\s*(#+|>|[-+]|\d+\.)\s+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.length > EXCERPT_CHARS ? `${text.slice(0, EXCERPT_CHARS).trimEnd()}…` : text;
+}
+
+const EXCERPT_CHARS = 200;
+
 /** Media keys are unguessable, so the owner's own media is served from the
  *  instance directly; friends reach friends-only media through key feeds. */
 function mediaUrl(key: string): string {
@@ -274,6 +308,7 @@ export function readerItemView(entry: FeedEntry, source: Source) {
     ...(entry.title ? { title: entry.title } : {}),
     ...(entry.excerpt ? { excerpt: entry.excerpt } : {}),
     ...(text ? { text } : {}),
+    ...(entry.type === "essay" && entry.body ? { body: htmlToMarkdown(entry.body) } : {}),
     ...(images.length > 0 ? { images } : {}),
     ...(entry.audio
       ? {
