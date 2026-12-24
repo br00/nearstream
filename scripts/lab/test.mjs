@@ -474,6 +474,38 @@ async function appApiChecks({ alice, bob, carol, childA, childB }) {
   const bogusPost = await v1(alice, "/posts/ln_123", { method: "DELETE" });
   check("An id that isn't a post id is 404", bogusPost.status === 404, bogusPost.text);
 
+  console.log("\nApp API v1 — settings and export");
+  const settings = await v1(carol, "/me/settings");
+  check(
+    "GET /me/settings gives name, mark, site privacy and digest, with the defaults applied",
+    settings.status === 200 && settings.json?.name === "Carol" && settings.json?.mark === carol.mark && settings.json?.sitePrivacy === "friends" && settings.json?.emailDigest === "daily",
+    settings.text,
+  );
+  const changed = await v1(carol, "/me/settings", { method: "PATCH", body: { name: " Carol R. ", mark: 7, sitePrivacy: "public", emailDigest: "off" } });
+  check(
+    "PATCH /me/settings changes them and answers the new settings",
+    changed.status === 200 && changed.json?.name === "Carol R." && changed.json?.mark === 7 && changed.json?.sitePrivacy === "public" && changed.json?.emailDigest === "off",
+    changed.text,
+  );
+  const carolSiteAfter = await v1(carol, "/sites/me");
+  check("…and the new name and mark show on /sites/me", carolSiteAfter.json?.person?.name === "Carol R." && carolSiteAfter.json?.person?.mark === 7, carolSiteAfter.text);
+  const onlyDigest = await v1(carol, "/me/settings", { method: "PATCH", body: { emailDigest: "daily" } });
+  check("A PATCH with one field leaves the others alone", onlyDigest.json?.emailDigest === "daily" && onlyDigest.json?.sitePrivacy === "public" && onlyDigest.json?.name === "Carol R.", onlyDigest.text);
+  const badName = await v1(carol, "/me/settings", { method: "PATCH", body: { name: "   " } });
+  check("A blank name is 400 on name", badName.status === 400 && badName.json?.error?.field === "name", badName.text);
+  const badMark = await v1(carol, "/me/settings", { method: "PATCH", body: { mark: 12 } });
+  check("A mark outside 0–9 is 400 on mark", badMark.status === 400 && badMark.json?.error?.field === "mark", badMark.text);
+  const badPrivacy = await v1(carol, "/me/settings", { method: "PATCH", body: { sitePrivacy: "everyone" } });
+  check("An unknown site privacy is 400 on sitePrivacy", badPrivacy.status === 400 && badPrivacy.json?.error?.field === "sitePrivacy", badPrivacy.text);
+
+  const link = await v1(alice, "/export/link", { method: "POST" });
+  check("POST /export/link gives a download link on this instance", link.status === 200 && link.json?.url?.startsWith(`${A.url}/api/export/download?token=`), link.text);
+  const download = await fetch(link.json?.url ?? `${A.url}/api/export/download`);
+  const zipHead = new Uint8Array(await download.arrayBuffer()).slice(0, 2);
+  check("…which downloads the export as a ZIP, no session needed", download.status === 200 && download.headers.get("content-type") === "application/zip" && zipHead[0] === 0x50 && zipHead[1] === 0x4b);
+  const forged = await fetch(`${A.url}/api/export/download?token=${(link.json?.url ?? "").split("token=")[1]?.replace(/.$/, "x")}`);
+  check("A changed link is refused (404)", forged.status === 404);
+
   // API.md §10 decision 7: a friend's friends-only media is reached through
   // their key-scoped media URL. That one shape is allowed; any other key is a leak.
   const keyMediaUrl = /"https?:\/\/[^"]*\/feed\/k_[A-Za-z0-9_-]+\/media\/[^"/]+"/;
