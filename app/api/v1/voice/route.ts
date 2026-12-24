@@ -3,7 +3,7 @@
 // audio, so it shares the Lines' clientId index: same clientId twice →
 // the first voice note, 200; a retry after delete → 409.
 
-import { isClientIdShaped, postLine } from "@/lib/app-lines";
+import { isClientIdShaped, postStreamEntry } from "@/lib/app-stream";
 import { parseAudio } from "@/lib/stream-audio";
 import { authorView, voicePostView } from "@/lib/api-v1-views";
 import { apiError, invalid, ok, readJsonObject, requireUser, v1 } from "@/lib/api-v1";
@@ -37,7 +37,7 @@ export const POST = v1(async (request: Request) => {
   if (typeof parsed === "string") return invalid("audio", parsed);
   if (parsed.key.includes("/") || parsed.key.includes("..")) return invalid("audio", "audio key is invalid.");
 
-  const result = await postLine(auth.user, { clientId, text, tag, visibility, audio: parsed });
+  const result = await postStreamEntry(auth.user, { clientId, text, tag, visibility, audio: parsed });
   if (result.kind === "deleted") {
     return apiError(409, "conflict", "The voice note with this clientId was deleted.");
   }

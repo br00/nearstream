@@ -1,11 +1,14 @@
-// Posting a Line from the app (docs/app/API.md §5) — the same write the
-// web's POST /api/stream does, plus `clientId` idempotency so the app's
-// offline outbox can retry without fear.
+// Posting to your Stream from the app (docs/app/API.md §5, §5b). A Stream
+// entry is a Line or a voice note — the same two the web's Studio groups
+// under Stream — and both are written the way the web's POST /api/stream
+// writes them, plus `clientId` idempotency so the app can retry without fear.
 //
-// The clientId → Line index lives at users/{userId}/line-clients/{clientId}
+// The clientId → entry index lives at users/{userId}/line-clients/{clientId}
 // (lib/json-collection.ts), so a retry costs one read rather than a scan of
-// every Line. The index outlives a deleted Line on purpose: a late retry
-// must not bring a deleted post back.
+// the Stream. The path keeps its first name, from when the app posted only
+// Lines: renaming it would orphan the retries already stored there. The
+// index outlives a deleted entry on purpose: a late retry must not bring a
+// deleted post back.
 
 import { revalidatePath } from "next/cache";
 import { jsonCollection } from "@/lib/json-collection";
@@ -24,8 +27,8 @@ export function isClientIdShaped(value: unknown): value is string {
 }
 
 /** A Line, or a voice note when `audio` is set (`text` is then its
- *  optional caption). Both share the clientId index. */
-export type NewAppLine = {
+ *  optional caption). */
+export type NewStreamEntry = {
   clientId: string;
   text: string;
   tag: ModeTag;
@@ -41,9 +44,9 @@ export type PostResult =
 // Two copies of the same retry arriving together share one write.
 const inFlight = new Map<string, Promise<PostResult>>();
 
-export function postLine(
+export function postStreamEntry(
   user: User,
-  input: NewAppLine,
+  input: NewStreamEntry,
 ): Promise<PostResult> {
   const key = `${user.id}|${input.clientId}`;
   const running = inFlight.get(key);
@@ -55,7 +58,7 @@ export function postLine(
 
 async function doPost(
   user: User,
-  input: NewAppLine,
+  input: NewStreamEntry,
 ): Promise<PostResult> {
   const path = indexPath(user.id, input.clientId);
   const seen = await clientIndex.get(path);
@@ -72,13 +75,13 @@ async function doPost(
     ...(input.audio ? { audio: input.audio } : {}),
   });
   await clientIndex.put(path, { lineId: entry.id, createdAt: entry.publishedAt });
-  afterLineChange(user, entry);
+  afterStreamChange(user, entry);
   return { kind: "created", entry };
 }
 
 /** What the web routes do after a post or delete: ring friends (nothing
  *  to ring for a private Line — it's in no feed) and drop cached pages. */
-export function afterLineChange(user: User, entry: StreamEntry): void {
+export function afterStreamChange(user: User, entry: StreamEntry): void {
   if (user.handle && (entry.visibility ?? "public") !== "private") announceNew(user);
   revalidatePath(`/${user.handle}`);
   revalidatePath(`/${user.handle}/stream`);
