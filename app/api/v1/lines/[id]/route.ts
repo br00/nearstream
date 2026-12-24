@@ -2,7 +2,7 @@
 // so their next fetch drops it (PROTOCOL.md §1: delete means gone).
 
 import { store } from "@/lib/store";
-import { afterLineChange } from "@/lib/app-lines";
+import { afterStreamChange } from "@/lib/app-stream";
 import { fromId, noContent, notFound, requireUser, v1 } from "@/lib/api-v1";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -14,6 +14,6 @@ export const DELETE = v1(async (request: Request, { params }: Ctx) => {
   const entry = raw ? await store.getById(auth.user.id, raw) : null;
   if (!entry) return notFound("No such Line.");
   await store.delete(auth.user.id, entry.id);
-  afterLineChange(auth.user, entry);
+  afterStreamChange(auth.user, entry);
   return noContent();
 });

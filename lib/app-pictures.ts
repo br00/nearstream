@@ -3,7 +3,7 @@
 // after a dropped connection can't post the picture twice.
 //
 // The clientId → picture index lives at users/{userId}/picture-clients/{clientId}
-// and stores the slug (frozen at publish time). Like the Line index it
+// and stores the slug (frozen at publish time). Like the Stream index (lib/app-stream.ts) it
 // outlives a deleted picture, so a late retry can't bring it back.
 
 import { revalidatePath } from "next/cache";

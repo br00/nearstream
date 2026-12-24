@@ -1,7 +1,7 @@
 // POST /api/v1/pictures — post a picture whose images are already uploaded
 // (POST /pictures/uploads). Same `clientId` twice → the first picture, 200.
 
-import { isClientIdShaped } from "@/lib/app-lines";
+import { isClientIdShaped } from "@/lib/app-stream";
 import { postPicture } from "@/lib/app-pictures";
 import { validateImages } from "@/lib/inventory-images";
 import { authorView, picturePostView } from "@/lib/api-v1-views";

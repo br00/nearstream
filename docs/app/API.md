@@ -249,6 +249,14 @@ Post (kind "picture") {
 }
 ```
 
+```
+Post (kind "voice") {
+  id, kind "voice", group "stream", author, publishedAt, visibility, mode   // as for a Line
+  caption?                                     // the words posted with it, omitted when none
+  audio        { url, mime, durationMs }       // mime is audio/mp4 or audio/webm; ≤ 60 000 ms
+}
+```
+
 `thumbUrl` is the 600px copy. `url` is the original for pictures posted on
 the web (often several MB) and the 1600px copy for pictures posted from the
 app (§5a). Lines
@@ -345,8 +353,7 @@ outbox item.
 `Line` = `{ id, clientId?, text, tag, visibility, publishedAt }`.
 `clientId` is absent for Lines posted on the web. Voice notes posted on the
 web are listed too, with their caption as `text`; their audio isn't in v1.
-Pictures are posted through §5a. Voice notes can't be posted from the app
-yet — they get their own slice.
+Pictures are posted through §5a, voice notes through §5b.
 
 Posting a non-private Line and deleting any non-private Line both ring
 everyone you share with, so friends see the change in seconds.
@@ -392,6 +399,31 @@ A title you already used on another picture is 400 `invalid` on `title`:
 the title is the picture's address on your site, so it must be unique. A
 retry for a picture that has since been deleted is 409 `conflict`. Posting
 a non-private picture rings everyone you share with, as a Line does.
+
+## 5b. Posting a voice note
+
+```
+POST /voice/uploads   { "contentType": "audio/mp4" }
+→ 200 { "upload": { "uploadUrl", "key", "contentType" }, "expiresInSeconds": 300 }
+
+POST /voice
+{
+  "clientId": "…",                         // shared with /lines: same one twice → the first, 200
+  "caption": "rain on the skylight",       // optional, trimmed, ≤5000
+  "tag": "being",                          // making | taking in | being
+  "visibility": "friends",                 // default public
+  "audio": { "key", "mime": "audio/mp4", "durationMs": 12400 }
+}
+→ 201 Post (kind "voice")   (200 on a repeat clientId)
+```
+
+PUT the recording to `uploadUrl` with that `Content-Type` and no
+`Authorization`. `contentType` is `audio/mp4` or `audio/webm`, else 400 on
+`contentType`. A recording over 60 seconds, or a missing or non-audio one, is
+400 on `audio`. A voice note is a Stream entry with audio, so it shares the
+Lines' `clientId` index: a retry after delete is 409, and so is a `clientId`
+already used for a Line. The app records AAC (`audio/mp4`), which every
+browser plays.
 
 ## 6. Friends and sharing
 
@@ -453,8 +485,7 @@ its status.
 
 ## 8. Not in v1, on purpose
 
-Push notifications (the doorbell could wake the phone — later), voice
-upload, essays, editing, in-app onboarding, multiple accounts. Each one is
+Push notifications (the doorbell could wake the phone — later), essays, editing, in-app onboarding, multiple accounts. Each one is
 an additive slice.
 
 ## 9. Open questions — answered for v1

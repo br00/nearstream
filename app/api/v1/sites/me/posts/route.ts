@@ -1,7 +1,7 @@
 import { store } from "@/lib/store";
 import { inventoryStore } from "@/lib/inventory-store";
 import { siteUrlFor } from "@/lib/protocol";
-import { authorView, isLine, linePostView, picturePostView } from "@/lib/api-v1-views";
+import { authorView, isLine, isVoice, linePostView, picturePostView, voicePostView } from "@/lib/api-v1-views";
 import { ok, paginate, requireUser, v1 } from "@/lib/api-v1";
 import { imagesOf } from "@/schemas/inventory";
 
@@ -13,6 +13,7 @@ export const GET = v1(async (request: Request) => {
   const [entries, pictures] = await Promise.all([store.list(auth.user.id), inventoryStore.list(auth.user.id)]);
   const posts = [
     ...entries.filter(isLine).map((e) => linePostView(e, author)),
+    ...entries.filter(isVoice).map((e) => voicePostView(e, author)),
     ...pictures.filter((p) => imagesOf(p).length > 0).map((p) => picturePostView(p, author, siteUrl)),
   ];
   const page = paginate(new URL(request.url), posts, (p) => ({ t: p.publishedAt, id: p.id }));

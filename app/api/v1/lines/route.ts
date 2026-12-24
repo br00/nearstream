@@ -2,7 +2,7 @@
 // POST /api/v1/lines — post one. Same `clientId` twice → the first Line, 200.
 
 import { store } from "@/lib/store";
-import { isClientIdShaped, postLine } from "@/lib/app-lines";
+import { isClientIdShaped, postStreamEntry } from "@/lib/app-stream";
 import { lineView } from "@/lib/api-v1-views";
 import { apiError, invalid, ok, paginate, readJsonObject, requireUser, v1 } from "@/lib/api-v1";
 import { isModeTag } from "@/schemas/stream";
@@ -37,7 +37,7 @@ export const POST = v1(async (request: Request) => {
     return invalid("visibility", "visibility must be public, friends or private.");
   }
 
-  const result = await postLine(auth.user, { clientId, text: trimmed, tag, visibility });
+  const result = await postStreamEntry(auth.user, { clientId, text: trimmed, tag, visibility });
   if (result.kind === "deleted") {
     return apiError(409, "conflict", "The Line with this clientId was deleted.");
   }
