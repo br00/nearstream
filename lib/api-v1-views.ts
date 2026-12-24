@@ -18,6 +18,7 @@ import type { Letter } from "@/schemas/letter";
 import { normalizeProfileMark } from "@/lib/profile-mark-variants";
 import type { InviteRow } from "@/lib/invites";
 import { imagesOf, type InventoryItem } from "@/schemas/inventory";
+import type { MusicTrack } from "@/schemas/music";
 
 // ─── me ──────────────────────────────────────────────────────────────
 
@@ -151,6 +152,33 @@ export function picturePostView(item: InventoryItem, author: AuthorView, siteUrl
     title: item.title,
     images,
     url: `${siteUrl}/library/inventory/${item.slug}`,
+  };
+}
+
+export function trackPostView(track: MusicTrack, author: AuthorView, siteUrl: string) {
+  return {
+    id: toId("po", track.id),
+    kind: "track",
+    group: "library",
+    author,
+    publishedAt: track.publishedAt,
+    visibility: visibilityOf(track),
+    title: track.title,
+    ...(track.artist ? { artist: track.artist } : {}),
+    audio: {
+      url: mediaUrl(track.audio.key),
+      mime: track.audio.mime,
+      ...(track.audio.durationMs ? { durationMs: track.audio.durationMs } : {}),
+    },
+    ...(track.cover
+      ? {
+          cover: {
+            url: mediaUrl(track.cover.key),
+            ...(track.cover.thumbKey ? { thumbUrl: mediaUrl(track.cover.thumbKey) } : {}),
+          },
+        }
+      : {}),
+    url: `${siteUrl}/library/music/${track.slug}`,
   };
 }
 
