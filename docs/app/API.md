@@ -284,6 +284,33 @@ and pictures come in one list, newest first. Other kinds arrive with their
 own slices, and the app skips any `kind` it doesn't know. Paging and errors as
 in §4 and §7.
 
+## 3b. Settings
+
+```
+GET   /me/settings
+→ 200 { "name", "mark": 0–9, "sitePrivacy": "public | friends | private", "emailDigest": "daily | off" }
+
+PATCH /me/settings   { "name"?, "mark"?, "sitePrivacy"?, "emailDigest"? }   // any subset
+→ 200 the settings after the change
+```
+
+The same settings as the web's /settings, with the defaults applied: a site
+with no choice yet is `friends` (the host's is `public`), the digest `daily`.
+`name` is trimmed, 1–80 characters (else 400 on `name`); `mark` 0–9 (else 400
+on `mark`); an unknown `sitePrivacy` or `emailDigest` is 400 on that field.
+Name and mark show on `/sites/me` and on your site straight away.
+
+## 3c. Export
+
+```
+POST /export/link
+→ 200 { "url": "https://…/api/export/download?token=…", "expiresAt" }
+```
+
+A ten-minute link to the same ZIP as the web's export (everything you posted,
+with every photo and recording). The app opens it in the browser, which
+downloads it; it needs no web session. A changed or expired link is 404.
+
 ## 4. Reader
 
 Your friends' posts, newest first — the same items `/reader` shows. Your own
