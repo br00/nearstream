@@ -453,6 +453,27 @@ async function appApiChecks({ alice, bob, carol, childA, childB }) {
   check("…and its token now gets 401", dead.status === 401 && dead.json?.error?.code === "unauthorized", dead.text);
   check("…while the phone's still works", (await v1(alice, "/me")).status === 200);
 
+  console.log("\nApp API v1 — deleting posts");
+  const postsBefore = (await v1(alice, "/sites/me/posts?limit=100")).json?.items ?? [];
+  const toDelete = [
+    ["voice note", postsBefore.find((p) => p.kind === "voice" && p.caption === voiceCaption)],
+    ["picture", postsBefore.find((p) => p.kind === "picture" && p.title === appPictureTitle)],
+    ["track", postsBefore.find((p) => p.kind === "track" && p.title === trackTitle)],
+    ["essay", postsBefore.find((p) => p.kind === "essay" && p.title === essayTitle)],
+  ];
+  const bobDelete = await v1(bob, `/posts/${toDelete[3][1]?.id}`, { method: "DELETE" });
+  check("Someone else's post can't be deleted (404)", bobDelete.status === 404, bobDelete.text);
+  for (const [label, post] of toDelete) {
+    const del = await v1(alice, `/posts/${post?.id}`, { method: "DELETE" });
+    check(`DELETE /posts/{id} deletes your ${label} → 204`, !!post && del.status === 204, del.text);
+  }
+  const postsAfter = (await v1(alice, "/sites/me/posts?limit=100")).json?.items ?? [];
+  check("…and they leave /sites/me/posts", toDelete.every(([, post]) => !postsAfter.some((p) => p.id === post?.id)));
+  const deleteAgain = await v1(alice, `/posts/${toDelete[0][1]?.id}`, { method: "DELETE" });
+  check("Deleting it again is 404", deleteAgain.status === 404 && deleteAgain.json?.error?.code === "not_found", deleteAgain.text);
+  const bogusPost = await v1(alice, "/posts/ln_123", { method: "DELETE" });
+  check("An id that isn't a post id is 404", bogusPost.status === 404, bogusPost.text);
+
   // API.md §10 decision 7: a friend's friends-only media is reached through
   // their key-scoped media URL. That one shape is allowed; any other key is a leak.
   const keyMediaUrl = /"https?:\/\/[^"]*\/feed\/k_[A-Za-z0-9_-]+\/media\/[^"/]+"/;
