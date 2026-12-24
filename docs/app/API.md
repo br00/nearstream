@@ -499,6 +499,19 @@ server keeps the images the body still uses and deletes the rest, as the web
 editor does. `url` is `src` made absolute, for the app's preview. A reused
 title is 400 on `title`, a blank body 400 on `body`, a retry after delete 409.
 
+## 5e. Deleting a post
+
+```
+DELETE /posts/{id}   → 204
+```
+
+`id` is a Post id (`po_…`) from `/sites/me/posts`, any kind: Line, voice
+note, picture, track or essay. It does what the web's delete does for that
+kind, including removing the photos, thumbnails, audio, cover or essay images
+from storage, and rings everyone you share with so their next fetch drops
+it. Someone else's post, an unknown id or one already deleted is 404
+`not_found`. (`DELETE /lines/{id}`, §5, stays for the Line ids it returns.)
+
 ## 6. Friends and sharing
 
 The same operations as `/reader/friends` on the web.
