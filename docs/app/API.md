@@ -257,6 +257,16 @@ Post (kind "voice") {
 }
 ```
 
+```
+Post (kind "track") {
+  id, kind "track", group "library", author, publishedAt, visibility
+  title, artist?                               // artist omitted when you are the artist
+  audio        { url, mime, durationMs? }      // the uploaded file as is: mp3, m4a, wav, flac…
+  cover?       { url, thumbUrl? }
+  url          the track's page on your site
+}
+```
+
 `thumbUrl` is the 600px copy. `url` is the original for pictures posted on
 the web (often several MB) and the 1600px copy for pictures posted from the
 app (§5a). Lines
@@ -353,7 +363,7 @@ outbox item.
 `Line` = `{ id, clientId?, text, tag, visibility, publishedAt }`.
 `clientId` is absent for Lines posted on the web. Voice notes posted on the
 web are listed too, with their caption as `text`; their audio isn't in v1.
-Pictures are posted through §5a, voice notes through §5b.
+Pictures are posted through §5a, voice notes through §5b, tracks through §5c.
 
 Posting a non-private Line and deleting any non-private Line both ring
 everyone you share with, so friends see the change in seconds.
@@ -424,6 +434,34 @@ PUT the recording to `uploadUrl` with that `Content-Type` and no
 Lines' `clientId` index: a retry after delete is 409, and so is a `clientId`
 already used for a Line. The app records AAC (`audio/mp4`), which every
 browser plays.
+
+## 5c. Posting a music track
+
+```
+POST /music/uploads   { "audio": { "contentType": "audio/mpeg" }, "cover": { "contentType": "image/jpeg" } }   // cover optional
+→ 200 {
+  "audio": { "uploadUrl", "key", "contentType" },
+  "cover": { "image": { "uploadUrl", "key", "contentType" }, "thumb": { "uploadUrl", "key", "contentType": "image/jpeg" } },  // when asked
+  "expiresInSeconds": 300
+}
+
+POST /music
+{
+  "clientId": "…",                       // same one twice → the first track, 200
+  "title": "Low tide",                   // required, ≤200; it becomes the page's address
+  "artist": "Alice",                     // optional, ≤200
+  "visibility": "public",
+  "audio": { "key", "mime", "sizeBytes", "durationMs"? },   // ≤ 20 MB
+  "cover": { "key", "thumbKey", "contentType", "sizeBytes", "width", "height" }   // optional
+}
+→ 201 Post (kind "track")   (200 on a repeat clientId)
+```
+
+The audio types are the web's: mp3, m4a/mp4, aac, wav, flac, ogg, webm
+(else 400 on `audio`); a cover is jpeg, png or webp (else 400 on `cover`).
+A file over 20 MB is 400 on `audio`. A reused title is 400 on `title`, a
+retry after delete 409. The app sends the cover as a 1600px JPEG and a 600px
+thumbnail, as for pictures.
 
 ## 6. Friends and sharing
 

@@ -289,6 +289,48 @@ async function appApiChecks({ alice, bob, carol, childA, childB }) {
   const imageAudio = await v1(alice, "/voice", { method: "POST", body: { ...voiceNote, clientId: `voice-${run}-e`, audio: { ...voiceNote.audio, mime: "image/jpeg" } } });
   check("An image as a recording is 400 on audio", imageAudio.status === 400 && imageAudio.json?.error?.field === "audio", imageAudio.text);
 
+  console.log("\nApp API v1 — posting a music track");
+  const badTrackUpload = await v1(alice, "/music/uploads", { method: "POST", body: { audio: { contentType: "image/jpeg" } } });
+  check("Asking to upload a non-audio track is 400 on audio", badTrackUpload.status === 400 && badTrackUpload.json?.error?.field === "audio", badTrackUpload.text);
+  const badCoverUpload = await v1(alice, "/music/uploads", { method: "POST", body: { audio: { contentType: "audio/mpeg" }, cover: { contentType: "image/gif" } } });
+  check("A gif cover is 400 on cover", badCoverUpload.status === 400 && badCoverUpload.json?.error?.field === "cover", badCoverUpload.text);
+  const noMusicMedia = await v1(alice, "/music/uploads", { method: "POST", body: { audio: { contentType: "audio/mpeg" } } });
+  check("Without media storage, track upload URLs are a 503 server error", noMusicMedia.status === 503 && noMusicMedia.json?.error?.code === "server", noMusicMedia.text);
+
+  const trackTitle = `a track from the app ${run}`;
+  const track = {
+    clientId: `track-${run}`,
+    title: ` ${trackTitle} `,
+    artist: " Alice ",
+    visibility: "public",
+    audio: { key: `track-${run}.mp3`, mime: "audio/mpeg", sizeBytes: 4_000_000, durationMs: 201_000 },
+    cover: { key: `cover-${run}.jpg`, thumbKey: `cover-${run}-t.jpg`, contentType: "image/jpeg", sizeBytes: 200_000, width: 1200, height: 1200 },
+  };
+  const track1 = await v1(alice, "/music", { method: "POST", body: track });
+  check(
+    "POST /music → 201, a track post with its audio and cover",
+    track1.status === 201 &&
+      track1.json?.kind === "track" &&
+      track1.json?.group === "library" &&
+      track1.json?.title === trackTitle &&
+      track1.json?.artist === "Alice" &&
+      track1.json?.audio?.url === `${A.url}/api/media/track-${run}.mp3` &&
+      track1.json?.audio?.durationMs === 201_000 &&
+      track1.json?.cover?.thumbUrl === `${A.url}/api/media/cover-${run}-t.jpg` &&
+      track1.json?.url?.startsWith(`${site.json?.person?.siteUrl}/library/music/`),
+    track1.text,
+  );
+  const track2 = await v1(alice, "/music", { method: "POST", body: track });
+  check("Same clientId again → 200, the first track", track2.status === 200 && track2.json?.id === track1.json?.id, track2.text);
+  const afterTrack = (await v1(alice, "/sites/me/posts?limit=100")).json?.items ?? [];
+  check("…once in /sites/me/posts as a track, newest first", afterTrack.filter((p) => p.kind === "track" && p.title === trackTitle).length === 1 && afterTrack[0]?.id === track1.json?.id);
+  const noCover = await v1(alice, "/music", { method: "POST", body: { ...track, clientId: `track-${run}-b`, title: `${trackTitle} b`, artist: undefined, cover: undefined } });
+  check("A track without artist or cover leaves both out", noCover.status === 201 && !("artist" in (noCover.json ?? {})) && !("cover" in (noCover.json ?? {})), noCover.text);
+  const sameTrackTitle = await v1(alice, "/music", { method: "POST", body: { ...track, clientId: `track-${run}-c` } });
+  check("The same title on a new track is 400 on title", sameTrackTitle.status === 400 && sameTrackTitle.json?.error?.field === "title", sameTrackTitle.text);
+  const tooBig = await v1(alice, "/music", { method: "POST", body: { ...track, clientId: `track-${run}-d`, title: `${trackTitle} d`, audio: { ...track.audio, sizeBytes: 21 * 1024 * 1024 } } });
+  check("A track over 20 MB is 400 on audio", tooBig.status === 400 && tooBig.json?.error?.field === "audio", tooBig.text);
+
   console.log("\nApp API v1 — sharing over v1");
   const share = await v1(alice, "/sharing", { method: "POST", body: { address: bob.address } });
   check("Alice shares with Bob → 201 with an opaque id", share.status === 201 && share.json?.id?.startsWith("sh_") && share.json?.address === bob.address, share.text);
