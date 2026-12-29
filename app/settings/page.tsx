@@ -136,6 +136,7 @@ type Props = {
     "profile-error"?: string;
     "prefs-error"?: string;
     "host-error"?: string;
+    "delete-error"?: string;
   }>;
 };
 
@@ -151,6 +152,7 @@ export default async function SettingsPage({ searchParams }: Props) {
     "profile-error": profileError,
     "prefs-error": prefsError,
     "host-error": hostError,
+    "delete-error": deleteError,
   } = await searchParams;
 
   const isHost = isHostEmail(user.email);
@@ -644,6 +646,56 @@ export default async function SettingsPage({ searchParams }: Props) {
               Sign out
             </button>
           </form>
+
+          <hr className="mt-20 border-border" />
+
+          {/* Delete account — everything, for good (lib/account-delete.ts).
+              The app has the same in its Settings; this one is the link the
+              app stores ask for. Typing the handle stands in for "are you
+              sure". */}
+          <div id="delete" className="mt-12 scroll-mt-6">
+            <Kicker>Delete account</Kicker>
+            <p className="mt-3 text-sm leading-relaxed text-muted-soft">
+              Deletes your site and everything on it: every post, photo,
+              recording and track, your Now, your Reader, your invites. Your
+              friends stop seeing your posts. This can&rsquo;t be undone, so
+              download your content first if you want to keep it.
+            </p>
+            {deleteError && (
+              <div
+                role="alert"
+                className="mt-6 border-l-2 border-foreground/50 pl-4 py-2"
+              >
+                <Kicker>Not deleted</Kicker>
+                <p className="mt-1 text-sm text-muted">{deleteError}</p>
+              </div>
+            )}
+            <form
+              action="/api/account/delete"
+              method="POST"
+              className="mt-6 flex flex-col gap-4"
+            >
+              <label className="flex flex-col gap-2">
+                <span className="text-sm text-muted">
+                  Type <code className="font-mono">{user.handle}</code> to
+                  confirm
+                </span>
+                <Input
+                  name="confirm"
+                  required
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                />
+              </label>
+              <button
+                type="submit"
+                className="self-start border border-foreground px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.22em] text-foreground transition-colors hover:bg-foreground hover:text-background"
+              >
+                Delete my account
+              </button>
+            </form>
+          </div>
         </div>
       </section>
       <AuthedNavBottom tenantHandle={user.handle} />

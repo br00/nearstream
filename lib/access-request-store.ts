@@ -19,6 +19,8 @@ export interface AccessRequestStore {
   get(id: string): Promise<AccessRequest | null>;
   list(filter?: { status?: AccessRequestStatus }): Promise<AccessRequest[]>;
   findByEmail(email: string): Promise<AccessRequest[]>;
+  /** Forget every request from this email — part of account deletion. */
+  deleteByEmail(email: string): Promise<number>;
   setStatus(
     id: string,
     status: AccessRequestStatus,
@@ -51,6 +53,11 @@ class InMemoryAccessRequestStore implements AccessRequestStore {
   async findByEmail(email: string) {
     const e = normalizeEmail(email);
     return Array.from(this.records.values()).filter((r) => r.email === e);
+  }
+  async deleteByEmail(email: string) {
+    const found = await this.findByEmail(email);
+    for (const r of found) this.records.delete(r.id);
+    return found.length;
   }
   async setStatus(id: string, status: AccessRequestStatus, reviewedBy: string) {
     const rec = this.records.get(id);
@@ -143,6 +150,21 @@ class R2AccessRequestStore implements AccessRequestStore {
     // We don't index by email; small volume + tolerable full scan.
     const all = await this.list();
     return all.filter((r) => r.email === e);
+  }
+
+  async deleteByEmail(email: string): Promise<number> {
+    const found = await this.findByEmail(email);
+    await Promise.all(
+      found.map(async (r) => {
+        const res = await this.client.fetch(`${this.base}/${this.key(r.id)}`, {
+          method: "DELETE",
+        });
+        if (res.status !== 204 && res.status !== 404) {
+          throw new Error(`R2 DELETE access request failed (${res.status})`);
+        }
+      }),
+    );
+    return found.length;
   }
 
   async setStatus(

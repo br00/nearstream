@@ -21,6 +21,8 @@ import { userStore } from "@/lib/user-store";
 import { befriend } from "@/lib/sharing";
 import type { User } from "@/schemas/user";
 
+const DELETED_ACCOUNT = "deleted-account";
+
 export const INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 export type InviteRow = {
@@ -132,4 +134,25 @@ export async function befriendInviter(user: User): Promise<void> {
   const inviter = await userStore.getById(join.inviterId);
   if (inviter?.handle) await befriend(inviter, user);
   await joins.delete(path);
+}
+
+/** Account deletion: the codes this user made stop working, and a join
+ *  still waiting for them is dropped. Their own invite rows go with the
+ *  final sweep of `users/{id}/`. */
+export async function deleteInvitesOf(user: User): Promise<void> {
+  for (const row of await listInvites(user.id)) {
+    await index.delete(indexPath(inviteHashOf(row.code)));
+  }
+  await joins.delete(joinPath(normalizeEmail(user.email)));
+}
+
+/** Account deletion, on the inviter's side: an invite the deleted person
+ *  used keeps saying it was used (an empty `usedBy` would reopen it), but
+ *  no longer by their email. */
+export async function forgetInvitee(inviterId: string, email: string): Promise<void> {
+  const gone = normalizeEmail(email);
+  for (const row of await listInvites(inviterId)) {
+    if (row.usedBy !== gone) continue;
+    await rows.put(rowPath(inviterId, inviteHashOf(row.code)), { ...row, usedBy: DELETED_ACCOUNT });
+  }
 }
