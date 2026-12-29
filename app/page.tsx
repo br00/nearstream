@@ -111,6 +111,12 @@ export default async function InstanceLanding() {
               >
                 Manifesto &rarr;
               </Link>
+              <Link
+                href="/privacy"
+                className="font-mono text-[11px] uppercase tracking-[0.2em] text-foreground underline underline-offset-4 decoration-muted-soft transition-colors hover:decoration-foreground"
+              >
+                Privacy &rarr;
+              </Link>
             </p>
           </section>
 
