@@ -606,6 +606,40 @@ async function inviteChecks({ alice, childA }) {
   const danaList = await v1(dana, "/invites");
   const carolRow = danaList.json?.invites?.find((i) => i.code === fromDana.code);
   check("Dana's invite shows Carol was already a member", carolRow?.status === "joined" && carolRow?.joined?.alreadyMember === true, danaList.text);
+
+  await accountDeletionChecks({ alice, carol, dana, handle, danaAddress, invite, fromDana, email, childA });
+}
+
+async function accountDeletionChecks({ alice, carol, dana, handle, danaAddress, invite, fromDana, email, childA }) {
+  console.log("\nApp API v1 — deleting your account");
+  const danaText = `dana's last line ${run}`;
+  await v1(dana, "/lines", { method: "POST", body: { text: danaText, tag: "being", visibility: "friends", clientId: crypto.randomUUID() } });
+  const reached = await eventually(async () => (await v1(alice, "/reader")).text.includes(danaText));
+  check("Before: Dana's friends-only Line is in Alice's reader", reached);
+
+  const del = await v1(dana, "/me", { method: "DELETE" });
+  check("DELETE /me → 204", del.status === 204, del.text);
+  check("…and her token now gets 401", (await v1(dana, "/me")).status === 401);
+  const aliceReader = await v1(alice, "/reader");
+  check("Her posts leave Alice's reader at once", !aliceReader.text.includes(danaText));
+  const aliceFriends = await v1(alice, "/friends");
+  check(
+    "…and she leaves Alice's friends and the people Alice shares with",
+    !aliceFriends.json?.friends?.some((f) => f.address === danaAddress) && !aliceFriends.json?.sharing?.some((s) => s.address === danaAddress),
+    aliceFriends.text,
+  );
+  const carolFriends = await v1(carol, "/friends");
+  check("…and Carol's", !carolFriends.json?.friends?.some((f) => f.address === danaAddress), carolFriends.text);
+  check("Her site is gone", (await fetch(`${A.url}/${handle}`)).status === 404);
+  const again = await v1(alice, `/handles/${handle}`);
+  check("…and her handle is free again", again.json?.available === true, again.text);
+  const aliceInvites = await v1(alice, "/invites");
+  const row = aliceInvites.json?.invites?.find((i) => i.code === invite.code);
+  check("Alice's invite still says it was used, with no one behind it", row?.status === "joined" && !row?.joined && !aliceInvites.text.includes(email), aliceInvites.text);
+  const danaInvite = await v1({ instance: A }, `/invites/${fromDana.code}`, { token: null });
+  check("Invites Dana made stop working", danaInvite.status === 404, danaInvite.text);
+  const signIn = await startWithInvite(A, childA, email, null);
+  check("Her email can't sign in any more", signIn.start.status === 202 && signIn.code === null);
 }
 
 // ─── the story ────────────────────────────────────────────────────────

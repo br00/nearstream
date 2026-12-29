@@ -4,6 +4,7 @@ import type { Letter, NewLetter } from "@/schemas/letter";
 export interface LetterStore {
   get(userId: string): Promise<Letter | null>;
   set(userId: string, input: NewLetter): Promise<Letter>;
+  delete(userId: string): Promise<boolean>;
 }
 
 class InMemoryLetterStore implements LetterStore {
@@ -17,6 +18,10 @@ class InMemoryLetterStore implements LetterStore {
     const letter: Letter = { ...input, updatedAt: new Date().toISOString() };
     this.letters.set(userId, letter);
     return letter;
+  }
+
+  async delete(userId: string): Promise<boolean> {
+    return this.letters.delete(userId);
   }
 }
 
@@ -67,6 +72,15 @@ class R2LetterStore implements LetterStore {
       );
     }
     return letter;
+  }
+
+  async delete(userId: string): Promise<boolean> {
+    const res = await this.client.fetch(`${this.base}/${this.key(userId)}`, {
+      method: "DELETE",
+    });
+    if (res.status === 204) return true;
+    if (res.status === 404) return false;
+    throw new Error(`R2 DELETE letter failed (${res.status} ${res.statusText})`);
   }
 }
 

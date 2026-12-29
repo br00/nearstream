@@ -29,12 +29,21 @@ export interface UserStore {
    *  state used by the cron to dedupe + compute the "since last digest"
    *  window. Passing an empty string clears the mark. */
   setLastDigestAt(id: string, iso: string): Promise<User | null>;
+  /** Remove the user record itself — the last step of account deletion
+   *  (lib/account-delete.ts). True when there was one. */
+  delete(id: string): Promise<boolean>;
 }
 
 const PREFIX = "users-meta/";
 
 class InMemoryUserStore implements UserStore {
   private users: User[] = [];
+
+  async delete(id: string) {
+    const before = this.users.length;
+    this.users = this.users.filter((u) => u.id !== id);
+    return this.users.length < before;
+  }
 
   async list() {
     return [...this.users].sort((a, b) => a.email.localeCompare(b.email));
@@ -129,6 +138,15 @@ class R2UserStore implements UserStore {
 
   private key(id: string) {
     return `${PREFIX}${id}.json`;
+  }
+
+  async delete(id: string): Promise<boolean> {
+    const res = await this.client.fetch(`${this.base}/${this.key(id)}`, {
+      method: "DELETE",
+    });
+    if (res.status === 204) return true;
+    if (res.status === 404) return false;
+    throw new Error(`R2 DELETE user failed (${res.status} ${res.statusText})`);
   }
 
   async list(): Promise<User[]> {

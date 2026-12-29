@@ -208,6 +208,24 @@ the profile marks (0–9; anything else falls back to 0). A taken handle is
 again answers 200, a different one is `409`. Someone who joined through an
 invite (§2a) shares both ways with their inviter as soon as this succeeds.
 
+### Deleting your account
+
+```
+DELETE /me   → 204
+```
+
+Deletes the account and everything this instance holds for it: every post
+and its media, the Now, the Reader, invites, every device's token (this one
+included, so the next call is `401`), the email on the allowlist and any
+access request. Friends stop reading at once: every key is revoked and rung;
+friends on this instance lose the Reader row straight away, friends elsewhere
+drop the posts on their next fetch. Works before onboarding. The app asks
+for confirmation first; the API doesn't, a token is enough. The handle is
+free again afterwards.
+
+The web has the same, at the bottom of Settings (`POST /api/account/delete`),
+for the stores' "delete your account outside the app" link.
+
 ## 3a. Your Site
 
 The first endpoints of the redesigned v1 (the app's `docs/SYSTEM_DESIGN.md`

@@ -14,6 +14,10 @@ export interface JsonCollection<T> {
   delete(path: string): Promise<boolean>;
   /** Every record directly under `folder` (which must end in `/`). */
   list(folder: string): Promise<T[]>;
+  /** Delete every record under `folder` (which must end in `/`), however
+   *  deep. On R2 this removes every object under the prefix, whichever
+   *  collection wrote it: account deletion uses that as its final sweep. */
+  deleteFolder(folder: string): Promise<number>;
 }
 
 class InMemoryJsonCollection<T> implements JsonCollection<T> {
@@ -36,6 +40,16 @@ class InMemoryJsonCollection<T> implements JsonCollection<T> {
       }
     }
     return out;
+  }
+  async deleteFolder(folder: string) {
+    let n = 0;
+    for (const path of [...this.rows.keys()]) {
+      if (path.startsWith(folder)) {
+        this.rows.delete(path);
+        n++;
+      }
+    }
+    return n;
   }
 }
 
@@ -97,6 +111,31 @@ class R2JsonCollection<T> implements JsonCollection<T> {
         return (await r.json()) as T;
       }),
     );
+  }
+
+  async deleteFolder(folder: string): Promise<number> {
+    if (!folder.endsWith("/") || folder.length < 2) {
+      throw new Error(`deleteFolder needs a folder ending in "/", got ${folder}`);
+    }
+    let n = 0;
+    // Each pass deletes what it listed, so the next list starts over from
+    // what's left; no continuation token needed.
+    for (;;) {
+      const url = `${this.base}/?list-type=2&max-keys=1000&prefix=${encodeURIComponent(folder)}`;
+      const res = await this.client.fetch(url);
+      if (!res.ok) throw new Error(`R2 LIST ${folder} failed (${res.status})`);
+      const keys = [...(await res.text()).matchAll(/<Key>([^<]+)<\/Key>/g)].map((m) => m[1]);
+      if (keys.length === 0) return n;
+      await Promise.all(
+        keys.map(async (key) => {
+          const r = await this.client.fetch(`${this.base}/${key}`, { method: "DELETE" });
+          if (r.status !== 204 && r.status !== 404) {
+            throw new Error(`R2 DELETE ${key} failed (${r.status})`);
+          }
+        }),
+      );
+      n += keys.length;
+    }
   }
 }
 
