@@ -36,6 +36,9 @@ export const INSTANCES = {
     distDir: ".next-lab-b",
     authSecret: "lab-instance-b-secret-not-for-production-use",
     people: [{ email: "bob@lab.test", handle: "bob", name: "Bob", mark: 7 }],
+    // The store reviewers' account (lib/app-auth.ts, reviewCodeFor): always
+    // the same sign-in code, so lab:test can check it without an email.
+    review: { email: "review@lab.test", code: "REVW2345" },
   },
 };
 
@@ -56,6 +59,8 @@ const BLANKED = [
   "HOST_USER_NAME",
   "NEARSTREAM_INTERNAL_SECRET",
   "CRON_SECRET",
+  "NEARSTREAM_REVIEW_EMAIL",
+  "NEARSTREAM_REVIEW_CODE",
 ];
 
 export function envFor(instance) {
@@ -67,7 +72,10 @@ export function envFor(instance) {
     NEARSTREAM_DIST_DIR: instance.distDir,
     NEARSTREAM_SITE_URL: instance.url,
     AUTH_SECRET: instance.authSecret,
-    ALLOWED_EMAILS: instance.people.map((p) => p.email).join(","),
+    ALLOWED_EMAILS: [...instance.people.map((p) => p.email), ...(instance.review ? [instance.review.email] : [])].join(","),
+    ...(instance.review
+      ? { NEARSTREAM_REVIEW_EMAIL: instance.review.email, NEARSTREAM_REVIEW_CODE: instance.review.code }
+      : {}),
     NEARSTREAM_PROTOCOL_ALLOW_HTTP: "1",
     NEARSTREAM_DOORBELL_MIN_INTERVAL_MS: "0",
     // Own cookie per instance, so nothing else on localhost (the other lab

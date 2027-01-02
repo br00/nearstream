@@ -132,6 +132,29 @@ async function appApiChecks({ alice, bob, carol, childA, childB }) {
   bob.token = btok.json?.token;
   check("Bob signs in on his own server", btok.status === 200 && !!bob.token, btok.text);
 
+  const review = async (email, verifierFor) => {
+    const { verifier, challengeOf } = pkce();
+    const start = await v1({ instance: B }, "/auth/start", {
+      method: "POST",
+      body: { email, challenge: await challengeOf(verifier), device: "Review phone" },
+    });
+    await new Promise((r) => setTimeout(r, 500));
+    return { start, verifier: verifierFor ?? verifier };
+  };
+  const reviewCode = B.review.code;
+  const r1 = await review(B.review.email);
+  const rtok = await v1({ instance: B }, "/auth/token", { method: "POST", body: { code: reviewCode, verifier: r1.verifier } });
+  check("The review account signs in with its fixed code, no email needed", r1.start.status === 202 && rtok.status === 200 && !!rtok.json?.token, rtok.text);
+  const r2 = await review(B.review.email.toUpperCase());
+  const rtok2 = await v1({ instance: B }, "/auth/token", { method: "POST", body: { code: reviewCode.toLowerCase(), verifier: r2.verifier } });
+  check("…again on the next start, whatever the case", rtok2.status === 200, rtok2.text);
+  const r3 = await review(B.review.email, "a-verifier-that-is-not-the-one-this-start-used-at-all");
+  const rtok3 = await v1({ instance: B }, "/auth/token", { method: "POST", body: { code: reviewCode, verifier: r3.verifier } });
+  check("…but still only with this start's verifier", rtok3.status === 400, rtok3.text);
+  await review(bob.email);
+  const stolen = await v1({ instance: B }, "/auth/token", { method: "POST", body: { code: reviewCode, verifier: r1.verifier } });
+  check("Anyone else's sign-in never gets the review code", stolen.status === 400, stolen.text);
+
   console.log("\nApp API v1 — your Site");
   const nowBody = `lab now ${run}`;
   await post(alice, "/api/letter", { body: nowBody });

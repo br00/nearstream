@@ -142,6 +142,17 @@ DELETE /devices/{id}   → 204    // sign a device out; on "current" = sign out 
 *Not built yet:* the web settings page listing devices (so a lost phone can
 be cut off from a laptop). It's the next small slice.
 
+### The store reviewers' account
+
+App Store and Play reviewers can't read our email. With
+`NEARSTREAM_REVIEW_EMAIL` and `NEARSTREAM_REVIEW_CODE` set, that one
+(allowlisted) email always gets that code instead of a random one. Nothing
+else changes: the code still needs the verifier of the start it came from,
+lasts 15 minutes and is used up by the exchange, and `/auth/start` still
+answers 202 and sends the email. Both unset by default. Give the reviewers
+the email and code in the store's review notes; point it at an account with
+nothing private in it.
+
 ## 2a. Invites
 
 An instance is invitation-only. The allowlist (env seed plus approved access
