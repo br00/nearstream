@@ -74,13 +74,27 @@ export function isChallengeShaped(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
 }
 
+/** The App Store and Play reviewers can't read our email, so one account
+ *  can be given a fixed code: NEARSTREAM_REVIEW_EMAIL signs in with
+ *  NEARSTREAM_REVIEW_CODE every time. Everything else still applies — the
+ *  email must be allowed, the code needs this start's PKCE verifier, it
+ *  lasts 15 minutes and is single use per start. Unset (the default, and
+ *  on any self-hosted instance that doesn't ship to a store), nothing
+ *  changes. Point it at an account with nothing private in it. */
+export function reviewCodeFor(email: string): string | null {
+  const reviewEmail = process.env.NEARSTREAM_REVIEW_EMAIL?.trim().toLowerCase();
+  const reviewCode = normalizeCode(process.env.NEARSTREAM_REVIEW_CODE ?? "");
+  if (!reviewEmail || !isCodeShaped(reviewCode)) return null;
+  return email.trim().toLowerCase() === reviewEmail ? reviewCode : null;
+}
+
 export async function createAuthCode(
   email: string,
   challenge: string,
   device: string,
   inviteHash?: string,
 ): Promise<string> {
-  const code = newCode();
+  const code = reviewCodeFor(email) ?? newCode();
   await codes.put(codePath(code), {
     email,
     challenge,
